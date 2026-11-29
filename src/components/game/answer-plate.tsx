@@ -30,7 +30,9 @@ export function AnswerPlate({
     headingRef,
 }: AnswerPlateProps) {
     return (
-        <div className="flex flex-col gap-2.5 rounded-xl bg-plate px-6 pt-7 pb-8 text-on-plate sm:px-9">
+        // `ph-no-capture` keeps PostHog autocapture from recording the revealed
+        // mystery station name.
+        <div className="ph-no-capture flex flex-col gap-2.5 rounded-xl bg-plate px-6 pt-7 pb-8 text-on-plate sm:px-9">
             <div className="flex flex-wrap items-center gap-3">
                 <LogoMark tone="plate" className="h-5 w-10" />
                 <span className="text-lg font-medium text-plate-muted">

@@ -69,7 +69,14 @@ export const Route = createRootRouteWithContext<RouterContext>()({
             { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
             { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
             { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
-            { rel: "manifest", href: "/manifest.webmanifest" },
+            {
+                rel: "manifest",
+                href: "/manifest.webmanifest",
+                // Manifest fetches omit cookies by default; sending same-origin
+                // credentials keeps Vercel Preview auth from redirecting it to
+                // vercel.com/sso-api (which CSP blocks).
+                crossOrigin: "use-credentials",
+            },
         ],
     }),
     shellComponent: RootDocument,

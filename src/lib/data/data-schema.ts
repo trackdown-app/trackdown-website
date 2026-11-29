@@ -11,6 +11,7 @@ import { z } from "@/lib/zod";
  */
 export const stationCodeSchema = z
     .string()
+    .max(100)
     .regex(
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
         "a station code is lower-case letters and digits, in words joined by dashes",

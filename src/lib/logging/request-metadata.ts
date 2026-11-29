@@ -14,7 +14,8 @@ export function annotateRequest(attributes: TelemetryAttributes): void {
 
 /** Match only known routes; never keep the original URL or query string. */
 export function requestAttributes(request: Request): TelemetryAttributes {
-    const path = new URL(request.url).pathname.replace(/^\/en(?=\/|$)/, "") || "/";
+    const path =
+        new URL(request.url).pathname.replace(/^\/(?:en|de|fr)(?=\/|$)/, "") || "/";
     const api =
         /^\/api\/v1\/([^/]+)\/(stations|puzzles)(?:\/(today|[1-9][0-9]*))?(?:\/(guesses|reveal))?$/.exec(
             path,

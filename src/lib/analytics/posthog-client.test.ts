@@ -146,6 +146,27 @@ describe("PostHog browser analytics with the real SDK", () => {
         },
     );
 
+    it("ignores clicks inside ph-no-capture game regions even after consent", async () => {
+        const { events } = start({ analytics: true });
+        await vi.advanceTimersByTimeAsync(300);
+
+        const board = document.createElement("div");
+        board.className = "ph-no-capture";
+        const stationButton = document.createElement("button");
+        stationButton.textContent = "Trip from Utrecht Centraal";
+        board.append(stationButton);
+        document.body.append(board);
+
+        stationButton.click();
+        await vi.advanceTimersByTimeAsync(300);
+
+        const interactions = events.filter(
+            (event) => event.event === "$autocapture",
+        );
+        expect(interactions).toHaveLength(0);
+        expect(JSON.stringify(events)).not.toContain("Utrecht Centraal");
+    });
+
     it.each([null, { analytics: false }])(
         "captures the initial and client navigation pageviews without persistence for %s",
         async (consent) => {

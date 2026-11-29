@@ -257,8 +257,10 @@ type Operation = {
 const cacheDescription = {
     none: "The answer. Never kept (`Cache-Control: no-store`).",
     nextPuzzle:
-        "The answer. Kept by clients and the CDN until `nextPuzzleAt` (`Cache-Control: public, max-age=<seconds left>`).",
-    deploy: "The answer. Kept by clients for a day and by the CDN until the next deploy.",
+        "The answer. Kept privately by the client until `nextPuzzleAt` (`Cache-Control: private, max-age=<seconds left>`, or `no-store` while App Attest is enabled).",
+    deploy: "The answer. Kept privately by the client for a day (`Cache-Control: private, max-age=86400`, or `no-store` while App Attest is enabled).",
+    publicDeploy:
+        "The answer. Kept by clients for a day and by the CDN until the next deploy.",
 } as const;
 
 /** What every REST route can answer besides its own errors. */
@@ -298,7 +300,7 @@ const operations: ReadonlyArray<Operation> = [
         input: metaInputSchema,
         output: metaOutputSchema,
         cache: "none",
-        errors: ["invalid_input"],
+        errors: ["invalid_input", "rate_limited"],
     },
     {
         method: "get",
@@ -308,7 +310,7 @@ const operations: ReadonlyArray<Operation> = [
         input: todayPuzzleInputSchema,
         output: todayPuzzleOutputSchema,
         cache: "nextPuzzle",
-        errors: ["invalid_input", "not_found"],
+        errors: ["invalid_input", "not_found", "rate_limited"],
     },
     {
         method: "get",
@@ -318,7 +320,7 @@ const operations: ReadonlyArray<Operation> = [
         input: puzzleArchiveInputSchema,
         output: puzzleArchiveOutputSchema,
         cache: "none",
-        errors: ["invalid_input"],
+        errors: ["invalid_input", "rate_limited"],
     },
     {
         method: "post",
@@ -352,7 +354,7 @@ const operations: ReadonlyArray<Operation> = [
         input: stationsInputSchema,
         output: stationsOutputSchema,
         cache: "deploy",
-        errors: ["invalid_input"],
+        errors: ["invalid_input", "rate_limited"],
     },
 ];
 
@@ -581,7 +583,7 @@ export function buildOpenApiDocument(): JsonObject {
             security: [],
             responses: {
                 "200": {
-                    description: `The OpenAPI document of \`/api/v1\`. ${cacheDescription.deploy.replace("The answer. ", "")}`,
+                    description: `The OpenAPI document of \`/api/v1\`. ${cacheDescription.publicDeploy.replace("The answer. ", "")}`,
                     content: jsonContent({ type: "object" }),
                 },
                 ...errorResponsesFor([]),

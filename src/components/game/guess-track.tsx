@@ -87,7 +87,7 @@ export function GuessTrack({
                     side="bottom"
                     align="end"
                     sideOffset={10}
-                    className="w-[min(22rem,calc(100vw-32px))] gap-3"
+                    className="ph-no-capture w-[min(22rem,calc(100vw-32px))] gap-3"
                 >
                     <div>
                         <PopoverTitle className="font-condensed text-[24px] leading-none font-bold">

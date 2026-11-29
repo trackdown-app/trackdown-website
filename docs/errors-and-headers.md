@@ -13,6 +13,8 @@ Every response carries a set of security headers, and every page a Content-Secur
 | `X-Frame-Options` | `DENY`, the same as the policy's `frame-ancestors 'none'`, for the static files, which carry no policy |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | camera, geolocation, microphone, payment and USB switched off |
+| `Cross-Origin-Opener-Policy` | `same-origin` on Production server responses; `same-origin-allow-popups` on Preview (for the Vercel Toolbar sign-in popup) and static files |
+| `Cross-Origin-Resource-Policy` | `same-origin` on server responses (pages, API, server functions); omitted on static files so icons and share images stay embeddable |
 | `Content-Security-Policy` | See below. Not on static files |
 
 ### Static files

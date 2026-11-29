@@ -35,6 +35,9 @@ export const staticSecurityHeaders: Readonly<Record<string, string>> = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": PERMISSIONS_POLICY,
+    // Allows OAuth popups (such as the Vercel Preview toolbar sign-in) on
+    // static assets; dynamic Production responses tighten this to `same-origin`.
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 };
 
 /**
@@ -130,11 +133,19 @@ export function securityHeaders(
     nonce?: string,
     options: ContentSecurityPolicyOptions = {},
 ): Record<string, string> {
+    const base = {
+        ...staticSecurityHeaders,
+        "Cross-Origin-Opener-Policy":
+            options.vercelToolbar === true
+                ? "same-origin-allow-popups"
+                : "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+    };
     if (nonce == null) {
-        return { ...staticSecurityHeaders };
+        return base;
     }
     return {
-        ...staticSecurityHeaders,
+        ...base,
         "Content-Security-Policy": contentSecurityPolicy(nonce, options),
     };
 }

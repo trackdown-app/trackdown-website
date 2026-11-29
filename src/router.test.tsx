@@ -218,6 +218,9 @@ describe("the site's router", () => {
         expect(html).toContain(
             '<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>',
         );
+        expect(html).toContain(
+            '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"/>',
+        );
     });
 
     it("sends the theme initializer in the head before the stylesheet and body", async () => {

@@ -194,31 +194,39 @@ A REST answer says how long it may be kept (`RestCache`, `src/lib/api/rest.ts`):
 | Cache | Headers | For |
 | --- | --- | --- |
 | `none` (default) | `Cache-Control: no-store` | Every error, a guess, the reveal, and every answer that changes between deploys at no fixed moment (`meta`, `puzzleArchive`). |
-| `{ maxAge }` | `Cache-Control: public, max-age=<maxAge>`, `Vercel-CDN-Cache-Control: public, max-age=<maxAge>` | An answer that holds until a known moment: `todayPuzzle`, for the seconds left until `nextPuzzleAt`. A `maxAge` of 0 or less is `no-store`. |
-| `deploy` | `Cache-Control: public, max-age=86400`, `Vercel-CDN-Cache-Control: public, max-age=31536000` | An answer that only changes with a deploy (`stations`, the OpenAPI document). |
+| `{ maxAge }` | `Cache-Control: private, max-age=<maxAge>` (client routes) | An answer that holds until a known moment: `todayPuzzle`, for the seconds left until `nextPuzzleAt`. A `maxAge` of 0 or less is `no-store`. |
+| `deploy` | `Cache-Control: private, max-age=86400` on client routes (`stations`); `Cache-Control: public, max-age=86400`, `Vercel-CDN-Cache-Control: public, max-age=31536000` on public routes (`openapi.json`) | An answer that only changes with a deploy. |
 
-`Vercel-CDN-Cache-Control` is read by Vercel's CDN only and not passed on. With `deploy` the CDN keeps the answer for a year, per URL (so per `locale`), and its cache belongs to one deployment, so a new deploy answers afresh; a client (the iOS app, a browser) keeps it for a day. An error is never kept, whatever the operation's cache.
+Client-keyed routes (`access: "client"`) never set `public` or `Vercel-CDN-Cache-Control` caching headers, so Vercel's shared CDN cannot serve a cached response to callers without a valid `Trackdown-Client-Key` or from a disallowed `Origin`. The iOS client (`URLCache`) still caches `stations` for a day and `todayPuzzle` until `nextPuzzleAt` while App Attest is off; when App Attest is enabled (`observe` or `enforce`), all client-protected responses use `no-store`. `GET /api/v1/openapi.json` (`access: "anyone"`) keeps `public` CDN caching scoped to the deployment. An error is never kept, whatever the operation's cache.
 
 Every answer, an error included, also carries `X-Robots-Tag: noindex`, so no API URL shows up in search results ([seo.md](seo.md#robotstxt)).
 
 ## Abuse protection
 
-The game data is private: the API must make scraping the whole data set slow and visible. Its guards live in `src/lib/api/request-guard.ts`.
+The game data is private: the API must make scraping the whole data set slow and visible. Its guards live in `src/lib/api/request-guard.ts` and `src/lib/api/server-fn-guard.ts`.
 
 - **One puzzle's trips at most**: no operation answers trips from more than one puzzle. A guess answers its own trip and its earlier guesses' trips again, the reveal the trips of one finished game; the archive, today's puzzle and the stations answer none ([Operations](#operations)).
-- **Caching** keeps the answers that hold for everyone at the CDN and every guess and reveal out of it ([Caching](#caching)).
+- **Bounded inputs**: `stationCodeSchema` caps station codes at 100 characters, `guessInputSchema.earlierGuesses` at `maxGuesses - 1`, and `revealInputSchema.guesses` at `maxGuesses`. `restPost` caps JSON request bodies at 32 KiB and `assertionPayload` streams up to 64 KiB before aborting.
+- **Caching** keeps client-keyed responses out of the shared CDN while letting public metadata (`openapi.json`) stay cached ([Caching](#caching)).
 
 ### Rate limit
 
-A guess and the reveal share one limit per IP: 60 calls a minute in a fixed window (`gameRateLimit`), ten games' worth for a person and some seven minutes per puzzle for a scraper trying all 395 stations. The REST routes (`rateLimited`, `src/lib/api/rest.ts`) and the web's server functions (`guardGameRequest` in `submitGuessFn`, `revealAnswerFn`) count against the same limit, so neither is a way around the other. Past it the call answers `rate_limited` (429) with `Retry-After`, and the service never runs.
+Operations are rate limited per IP across both REST routes (`guarded` in `src/lib/api/rest.ts`, running after `unknownClientError` and **before** `appAttestError` so unrate-limited traffic cannot flood Upstash Redis lookups) and direct web server-function HTTP requests (`/_serverFn/*` in `src/lib/api/server-fn-guard.ts`, running in function middleware **before** Zod `.validator()`, while `src/start.ts` rejects declared `/_serverFn/*` bodies over 32 KiB at request ingress). In-process SSR loader calls do not spend these RPC rate limits.
+
+- **Guesses and reveals** share `gameRateLimit`: 60 calls a minute per IP.
+- **Reveals** also pass `revealRateLimit`: 15 calls a minute per IP, since a reveal returns up to six full unredacted trips per call. Multi-limit admission is atomic: a refused reveal does not consume `gameRateLimit`.
+- **App Attest enrollment** (`/api/v1/attest/challenge`, `/api/v1/attest`) passes `attestRateLimit`: 20 calls a minute per IP.
+- **Read routes and fallback REST routes** (`meta`, `todayPuzzle`, `puzzleArchive`, `stations`, 405/404 under `/api/v1`, and direct `/_serverFn/*` calls to read server functions) pass `apiReadRateLimit`: 120 calls a minute per IP.
+
+Past any limit, REST routes answer `rate_limited` (HTTP 429) with `Retry-After`; web server functions throw `ApiError("rate_limited", ...)` through Start's RPC serialization, and the service never runs.
 
 - **The IP** is `x-real-ip`, else the first entry of `x-forwarded-for` (`clientIp`). Vercel sets both itself, so a client cannot choose its own. Without them (locally, in a test) every call shares `unknown`.
-- **The counter** is `RateLimit` (`src/lib/api/rate-limit.ts`): one TanStack Pacer `RateLimiter` (`@tanstack/pacer`, fixed window) per IP, held in the server instance's memory. Keys whose window has ended are swept out once it holds 10,000 IPs.
+- **The counter** is `RateLimit` (`src/lib/api/rate-limit.ts`): one TanStack Pacer `RateLimiter` (`@tanstack/pacer`, fixed window) per IP, held in the server instance's memory up to 10,000 keys; once full of active windows, new keys share a bounded overflow bucket so active IP quotas are never evicted or reset.
 - **Per instance**: on Vercel each warm function instance counts on its own, so the limit is a brake, not an exact global count. A Vercel WAF rate-limit rule or a shared store (Upstash) can take over if a scraper spreads across instances.
 
 ### Cross-origin calls
 
-Browsers may only call the API from the site's own origin. Every REST route (`guarded`: each method, the 405 handler, so a preflight too, and an unknown path) and the game's server functions answer a call whose `Origin` header names another host, or is `null`, with `cross_origin` (403) before anything else (`crossOriginError`). The site's own origin is the request's own host. The answer carries no CORS headers, so the browser keeps even the error from the calling page. A call without `Origin` is not a cross-origin browser call: the iOS app, `curl`, or the site's own page loads; it goes on to the [client check](#client-identification) and the rate limit.
+Browsers may only call the API from the site's own origin. Every REST route (`guarded`: each method, the 405 handler, so a preflight too, and an unknown path) and direct `/_serverFn/*` HTTP calls answer a request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, or whose `Origin` header names another origin (including scheme or host mismatch) or is `null`, with `cross_origin` (403) before anything else (`crossOriginError`). In-process SSR loader calls during a page navigation (including links followed from external sites, which send `Sec-Fetch-Site: cross-site`) are exempt from `crossOriginError`. The answer carries no CORS headers, so the browser keeps even the error from the calling page. A call without `Origin` or cross-site `Sec-Fetch-Site` is not a cross-origin browser call: the iOS app or `curl` goes on to the [client check](#client-identification) and the rate limit.
 
 ### Client identification
 
@@ -327,12 +335,15 @@ cache policy. Before rollout, deploy to a fresh deployment and purge any existin
 CDN entries from earlier cacheable routes. Redis keys are scoped by Vercel
 environment (locally `development`), Team ID and bundle ID, so a development
 registration cannot be used in Production. Use separate Redis databases for
-preview and production as well. Registration
-records have no expiry because the installation's key must remain valid.
+preview and production as well. Registration records carry a rolling 180-day TTL (`registrationTtlSeconds`) set
+on new enrollments and refreshed on every verified assertion (pre-existing keys
+acquire the expiry on their next verified assertion). Enforced iOS clients should
+re-enroll with a fresh key (`challenge` → `attest`) if they receive
+`unknown_client` after more than 180 days of inactivity.
 
 ### Logs
 
-Abuse shows up in the function logs as `console.warn` lines starting with `API abuse:`: `an IP passed the rate limit` (with `ip`, `path`, `limit` and `windowMs`, once per IP per window, so a scraper does not flood the logs), `a cross-origin call was refused` (with `origin`, `path` and `ip`) and `a call from an unknown client was refused` (with `reason`, `appVersion`, `path` and `ip`; never the key).
+Abuse and verification failures are emitted through the structured server logger (`createLogger("api")`, [logging.md](logging.md)) rather than raw `console.warn`, so they survive the console privacy bridge and reach both Vercel logs and PostHog without IP addresses, client keys, origins or request bodies: `API rate limit exceeded` (`trackdown.refusal_reason=rate_limited`, once per IP per window), `API cross-origin refused` (`trackdown.refusal_reason=cross_origin`), `API client refused` (`trackdown.refusal_reason`, plus validated `trackdown.app_version` when present), and `API App Attest verification failed` (`trackdown.refusal_reason` and `trackdown.attest.unavailable`).
 
 ## Versioning
 

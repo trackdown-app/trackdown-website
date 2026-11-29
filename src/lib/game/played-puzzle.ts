@@ -42,13 +42,20 @@ export async function checkGuesses(
     guesses: readonly StationCode[],
     context: ServiceContext,
 ): Promise<void> {
+    if (guesses.length > maxGuesses) {
+        throw new ApiError(
+            "invalid_input",
+            `a puzzle allows ${maxGuesses} guesses; this is guess ${guesses.length}`,
+        );
+    }
+
     const stations = await context.data.stations(network);
     const codes = new Set(stations.map((station) => station.code));
     for (const code of guesses) {
         if (!codes.has(code)) {
             throw new ApiError(
                 "invalid_input",
-                `"${code}" is not a station of network ${network}`,
+                `"${code.slice(0, 100)}" is not a station of network ${network}`,
             );
         }
     }
@@ -59,12 +66,6 @@ export async function checkGuesses(
             throw new ApiError("invalid_input", `"${code}" was guessed before`);
         }
         seen.add(code);
-    }
-    if (guesses.length > maxGuesses) {
-        throw new ApiError(
-            "invalid_input",
-            `a puzzle allows ${maxGuesses} guesses; this is guess ${guesses.length}`,
-        );
     }
     const solvedAt = guesses.indexOf(puzzle.station);
     if (solvedAt !== -1 && solvedAt < guesses.length - 1) {

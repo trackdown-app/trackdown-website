@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { networkIdSchema } from "@/lib/data/networks";
+import { z } from "@/lib/zod";
 import { overwriteGetLocale } from "@/paraglide/runtime";
 import { languageAlternates, pageUrl, seo } from "@/lib/seo";
 import type { HeadTags } from "@/lib/seo";
@@ -92,5 +96,41 @@ describe("seo", () => {
         expect(metaContent(tags, "twitter:image")).toBe(
             "https://trackdown.nl/og-image.png",
         );
+    });
+});
+
+describe("apple-app-site-association", () => {
+    it("scopes universal links to valid network game and archive paths only", () => {
+        const file = resolve(
+            import.meta.dirname,
+            "../../public/.well-known/apple-app-site-association",
+        );
+        const parsed = z
+            .object({
+                applinks: z.object({
+                    details: z
+                        .array(
+                            z.object({
+                                appIDs: z.array(z.string()).min(1),
+                                components: z
+                                    .array(z.object({ "/": z.string() }))
+                                    .min(1),
+                            }),
+                        )
+                        .min(1),
+                }),
+            })
+            .parse(JSON.parse(readFileSync(file, "utf8")));
+
+        const paths = parsed.applinks.details.flatMap((detail) =>
+            detail.components.map((component) => component["/"]),
+        );
+        for (const path of paths) {
+            expect(path).not.toMatch(/^\/(?:en|de|fr)\/\*$/);
+            const match =
+                /^(?:\/(?:en|de|fr))?\/([a-z]+)(?:\/archief(?:\/\*)?)?$/.exec(path);
+            expect(match, path).not.toBeNull();
+            expect(networkIdSchema.safeParse(match?.[1]).success, path).toBe(true);
+        }
     });
 });

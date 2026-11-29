@@ -108,7 +108,7 @@ export function StationSearch({
             isItemEqualToValue={isSameStation}
             autoHighlight
         >
-            <form onSubmit={handleSubmit} className="w-full max-w-180">
+            <form onSubmit={handleSubmit} className="ph-no-capture w-full max-w-180">
                 <div
                     ref={boxRef}
                     data-slot="combobox-box"
@@ -144,7 +144,7 @@ export function StationSearch({
                     </Button>
                 </div>
             </form>
-            <ComboboxContent anchor={boxRef}>
+            <ComboboxContent anchor={boxRef} className="ph-no-capture">
                 <ComboboxEmpty>
                     {m["stationSearch.noMatch"]({ query: query.trim() })}
                 </ComboboxEmpty>

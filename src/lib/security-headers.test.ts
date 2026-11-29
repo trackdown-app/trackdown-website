@@ -31,6 +31,8 @@ describe("withSecurityHeaders", () => {
         );
         expect(headers.get("Permissions-Policy")).toContain("camera=()");
         expect(headers.get("Permissions-Policy")).toContain("geolocation=()");
+        expect(headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+        expect(headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
     });
 
     it("sends a Content-Security-Policy with the response's nonce", () => {
@@ -89,12 +91,27 @@ describe("withSecurityHeaders", () => {
         expect(response.headers.get("Location")).toBe("https://trackdown.nl/nl");
         expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     });
+    it("uses same-origin-allow-popups COOP on Preview for the Vercel Toolbar", () => {
+        const { headers } = withSecurityHeaders(new Response("ok"), "abc", {
+            vercelToolbar: true,
+        });
+
+        expect(headers.get("Cross-Origin-Opener-Policy")).toBe(
+            "same-origin-allow-popups",
+        );
+    });
 });
 
 describe("staticSecurityHeaders", () => {
-    it("carries no Content-Security-Policy", () => {
+    it("carries no Content-Security-Policy or Cross-Origin-Resource-Policy", () => {
         expect(Object.keys(staticSecurityHeaders)).not.toContain(
             "Content-Security-Policy",
+        );
+        expect(Object.keys(staticSecurityHeaders)).not.toContain(
+            "Cross-Origin-Resource-Policy",
+        );
+        expect(staticSecurityHeaders["Cross-Origin-Opener-Policy"]).toBe(
+            "same-origin-allow-popups",
         );
     });
 });

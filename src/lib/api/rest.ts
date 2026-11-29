@@ -4,11 +4,21 @@ import { z } from "@/lib/zod";
 import { ApiError } from "@/lib/api/api-error";
 import { unknownClientError } from "@/lib/api/client-identification";
 import { appAttestEnabled, appAttestError } from "@/lib/api/app-attest";
-import { crossOriginError, rateLimitRefusal } from "@/lib/api/request-guard";
+import type { RateLimit } from "@/lib/api/rate-limit";
+import {
+    apiReadRateLimit,
+    crossOriginError,
+    firstRateLimitRefusal,
+    gameRateLimit,
+    readBoundedBody,
+} from "@/lib/api/request-guard";
 import { trace } from "@opentelemetry/api";
 import { errorAttributes, operationAttributes } from "@/lib/logging/attributes";
 import { createLogger } from "@/lib/logging/logger";
 import { annotateRequest } from "@/lib/logging/request-metadata";
+
+/** Maximum JSON body size accepted by a REST POST operation (32 KiB). */
+const maxRestPostBytes = 32_768;
 
 /**
  * What a REST route's method handler gets from Start, as far as it reads it:
@@ -24,12 +34,12 @@ export type RestHandler = (context: RestContext) => Promise<Response>;
 /**
  * How long an answer may be kept (docs/api.md#caching):
  * - `none`: never; every error and every answer that changes between deploys.
- * - `deploy`: an answer that only changes with a deploy. Vercel's CDN keeps
- *   it for a year, scoped to the deployment, so a new deploy answers afresh;
- *   a client keeps it for a day.
+ * - `deploy`: an answer that only changes with a deploy. Public routes
+ *   (`openapi.json`) may be kept by Vercel's CDN for a year; client-keyed
+ *   routes (`stations`) use private client caching only so the CDN never
+ *   bypasses `Trackdown-Client-Key` or `Origin` checks.
  * - `{ maxAge }`: an answer that holds for `maxAge` more seconds, such as
- *   today's puzzle until the next one starts. The CDN and a client both keep
- *   it that long; `0` or less is never kept.
+ *   today's puzzle until the next one starts; `0` or less is never kept.
  */
 export type RestCache = "none" | "deploy" | { maxAge: number };
 
@@ -48,6 +58,27 @@ function cacheHeaders(cache: RestCache): Record<string, string> {
         "Cache-Control": `public, max-age=${maxAge}`,
         "Vercel-CDN-Cache-Control": `public, max-age=${maxAge}`,
     };
+}
+
+/**
+ * Keeps client-gated responses out of shared CDN caches while allowing the
+ * client (such as the iOS app's URLCache) to keep cacheable responses when
+ * App Attest is off.
+ */
+function applyClientCachePolicy(response: Response): void {
+    if (appAttestEnabled()) {
+        response.headers.set("Cache-Control", "no-store");
+        response.headers.set("Vercel-CDN-Cache-Control", "no-store");
+        return;
+    }
+    const control = response.headers.get("Cache-Control");
+    if (control?.startsWith("public,") === true) {
+        response.headers.set(
+            "Cache-Control",
+            control.replace(/^public,/, "private,"),
+        );
+    }
+    response.headers.delete("Vercel-CDN-Cache-Control");
 }
 
 /** `body` as JSON, with `status` and the headers of `cache`. */
@@ -93,17 +124,28 @@ export function restGet<S extends z.ZodType, O>(
 /**
  * A `POST` handler for one operation: reads the input from the JSON body and
  * the path parameters (which win over a body field of the same name), and
- * answers like `restGet`, never kept. A body that is not a JSON object is
- * `invalid_input`.
+ * answers like `restGet`, never kept. Oversized bodies or bodies that are not
+ * a JSON object answer `invalid_input`.
  */
 export function restPost<S extends z.ZodType, O>(
     input: S,
     run: (input: z.output<S>) => Promise<O>,
 ): RestHandler {
     return async ({ request, params }) => {
+        const raw = await readBoundedBody(request, maxRestPostBytes);
+        if (!raw.ok) {
+            return errorResponse(
+                new ApiError(
+                    "invalid_input",
+                    raw.reason === "too_large"
+                        ? "the request body is too large"
+                        : "the request body could not be read",
+                ),
+            );
+        }
         let body: unknown;
         try {
-            body = await request.json();
+            body = JSON.parse(new TextDecoder().decode(raw.bytes));
         } catch {
             return errorResponse(
                 new ApiError("invalid_input", "the request body is not JSON"),
@@ -154,12 +196,16 @@ async function answer<S extends z.ZodType, O>(
 }
 
 /**
- * `handler` behind the game's rate limit per IP (docs/api.md#rate-limit):
- * past it, `rate_limited` (429) with `Retry-After`, and `handler` never runs.
+ * `handler` behind one or more rate limits per IP (docs/api.md#rate-limit):
+ * past any limit, `rate_limited` (429) with `Retry-After`, and `handler`
+ * never runs.
  */
-export function rateLimited(handler: RestHandler): RestHandler {
+export function rateLimited(
+    handler: RestHandler,
+    limits: readonly RateLimit[] = [gameRateLimit],
+): RestHandler {
     return (context) => {
-        const refusal = rateLimitRefusal(context.request);
+        const refusal = firstRateLimitRefusal(context.request, limits);
         if (refusal == null) {
             return handler(context);
         }
@@ -177,27 +223,65 @@ export function rateLimited(handler: RestHandler): RestHandler {
  */
 export type RestAccess = "client" | "anyone";
 
+export type GuardOptions = {
+    access?: RestAccess;
+    /** Rate limits applied before App Attest (defaults to `apiReadRateLimit` for client routes). */
+    limits?: readonly RateLimit[];
+};
+
 /**
- * `handler` behind the guards every REST call passes first, in order: a
- * browser call from another origin is `cross_origin` (403,
- * docs/api.md#cross-origin-calls), with no CORS headers so the browser keeps
- * even the error from the page; with `client` access, a call without an
- * accepted client key and app version is `unknown_client` (401).
+ * `handler` behind the guards every REST call passes first, in order:
+ * 1. `cross_origin` (403) for cross-origin browser calls, without CORS headers.
+ * 2. `unknown_client` (401) for missing/unaccepted client key or app version
+ *    (before rate limiting, so refused calls never spend an IP's quota).
+ * 3. `rate_limited` (429) per IP before App Attest runs, protecting Upstash
+ *    Redis from unrate-limited lookup floods.
+ * 4. App Attest assertion check when enabled (`unknown_client` when enforced).
  */
 export function guarded(
     handler: RestHandler,
-    access: RestAccess = "client",
+    accessOrOptions: RestAccess | GuardOptions = "client",
 ): RestHandler {
+    const options: GuardOptions =
+        typeof accessOrOptions === "string"
+            ? { access: accessOrOptions }
+            : accessOrOptions;
+    const access = options.access ?? "client";
+    const limits = options.limits ?? (access === "client" ? [apiReadRateLimit] : []);
+
     return async (context) => {
-        const error =
+        const preError =
             crossOriginError(context.request) ??
-            (access === "client" ? unknownClientError(context.request) : null) ??
-            (access === "client" ? await appAttestError(context.request) : null);
+            (access === "client" ? unknownClientError(context.request) : null);
+        if (preError != null) {
+            const response = errorResponse(preError);
+            if (access === "client") {
+                applyClientCachePolicy(response);
+            }
+            return response;
+        }
+        if (limits.length > 0) {
+            const refusal = firstRateLimitRefusal(context.request, limits);
+            if (refusal != null) {
+                const response = errorResponse(refusal.error);
+                response.headers.set(
+                    "Retry-After",
+                    String(refusal.retryAfterSeconds),
+                );
+                if (access === "client") {
+                    applyClientCachePolicy(response);
+                }
+                return response;
+            }
+        }
+        const attestError =
+            access === "client" ? await appAttestError(context.request) : null;
         const response =
-            error == null ? await handler(context) : errorResponse(error);
-        if (access === "client" && appAttestEnabled()) {
-            response.headers.set("Cache-Control", "no-store");
-            response.headers.set("Vercel-CDN-Cache-Control", "no-store");
+            attestError == null
+                ? await handler(context)
+                : errorResponse(attestError);
+        if (access === "client") {
+            applyClientCachePolicy(response);
         }
         return response;
     };
@@ -225,20 +309,28 @@ function methodNotAllowed(allow: string): RestHandler {
  */
 export function restHandlers(
     handlers: { GET: RestHandler },
-    access?: RestAccess,
+    accessOrOptions?: RestAccess | GuardOptions,
 ): { GET: RestHandler; ANY: RestHandler };
 export function restHandlers(
     handlers: { POST: RestHandler },
-    access?: RestAccess,
+    accessOrOptions?: RestAccess | GuardOptions,
 ): { POST: RestHandler; ANY: RestHandler };
 export function restHandlers(
     handlers: { GET?: RestHandler; POST?: RestHandler },
-    access: RestAccess = "client",
+    accessOrOptions: RestAccess | GuardOptions = "client",
 ): { GET?: RestHandler; POST?: RestHandler; ANY: RestHandler } {
     const allow = Object.keys(handlers).join(", ");
+    const access =
+        typeof accessOrOptions === "string"
+            ? accessOrOptions
+            : (accessOrOptions.access ?? "client");
     return {
-        ...(handlers.GET == null ? {} : { GET: guarded(handlers.GET, access) }),
-        ...(handlers.POST == null ? {} : { POST: guarded(handlers.POST, access) }),
+        ...(handlers.GET == null
+            ? {}
+            : { GET: guarded(handlers.GET, accessOrOptions) }),
+        ...(handlers.POST == null
+            ? {}
+            : { POST: guarded(handlers.POST, accessOrOptions) }),
         ANY: guarded(methodNotAllowed(allow), access),
     };
 }

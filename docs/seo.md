@@ -58,7 +58,7 @@ The root route links the site's icons, all in `public/` and drawn from the logo'
 | `favicon.ico` | 32 and 16 pixel PNGs, for browsers and tools that ask for `/favicon.ico`. |
 | `apple-touch-icon.png` | 180 pixels, full bleed: iOS rounds the corners itself. |
 | `icon-192.png`, `icon-512.png` | The web app manifest's icons. |
-| `manifest.webmanifest` | Name, colours and icons for "Add to home screen". |
+| `manifest.webmanifest` | Name, colours and icons for "Add to home screen". Linked with `crossOrigin="use-credentials"` so Vercel Preview Deployment Protection sends the same-origin auth cookie instead of redirecting to `vercel.com/sso-api`. |
 
 `theme-color` follows the page background: `#f6f7f5` in light mode, `#15181c` in dark mode.
 
@@ -70,17 +70,15 @@ The PNGs and the ICO are renders of `favicon.svg` (and of the share image's SVG)
 
 `public/.well-known/apple-app-site-association` associates `trackdown.nl` with
 `CN495B7KTS.nl.trackdown.Trackdown` (the iOS app's Team ID and bundle identifier).
-It allows every network's game (`/nl`, `/gb`, `/lu`, `/ret`), `/en/*`, `/de/*`,
-`/fr/*`, and every network's archive index and puzzle paths (`/{network}/archief`
-and `/{network}/archief/*`). Other Dutch pages remain web links. The English,
-German and French wildcards include every network's game and archive paths. The
-app's link parser (`PuzzleLink`) must strip each of these locale prefixes before
-it reads the network, so a locale added here needs the app to know it too. A
-network added to the site stays a web link until the app plays it: list its game
-and archive paths here then, and until then exclude its `/en/`, `/de/` and `/fr/`
-paths (`{ "/": "/en/{network}/*", "exclude": true }` and the bare path) before
-the wildcards. Belgium (`be`) is such a network for now: its `/en/`, `/de/` and
-`/fr/` paths are excluded until an app release plays it.
+It lists only the game and archive paths (`/{network}`, `/{network}/archief`,
+`/{network}/archief/*`) for the networks the iOS app plays (`nl`, `gb`, `lu`,
+`ret`), in Dutch (no prefix) and under `/en`, `/de` and `/fr`. Legal pages,
+consent, `/api/` and networks the app does not yet play (such as `be`) stay web
+links rather than matching broad locale wildcards. The app's link parser
+(`PuzzleLink`) must strip each locale prefix before it reads the network, so a
+locale added here needs the app to know it too. A network added to the site
+stays a web link until the app plays it: add its game and archive paths across
+all locales here once an app release supports it.
 
 Nitro's exact route rule in `vite.config.ts` sets `Content-Type: application/json`
 for this extensionless static file on Node and Vercel. Static serving bypasses
