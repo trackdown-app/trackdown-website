@@ -58,7 +58,7 @@ The root route links the site's icons, all in `public/` and drawn from the logo'
 | `favicon.ico` | 32 and 16 pixel PNGs, for browsers and tools that ask for `/favicon.ico`. |
 | `apple-touch-icon.png` | 180 pixels, full bleed: iOS rounds the corners itself. |
 | `icon-192.png`, `icon-512.png` | The web app manifest's icons. |
-| `manifest.webmanifest` | Name, colours and icons for "Add to home screen". |
+| `manifest.webmanifest` | Name, colours and icons for "Add to home screen". Linked with `crossOrigin="use-credentials"` so Vercel Preview Deployment Protection sends the same-origin auth cookie instead of redirecting to `vercel.com/sso-api`. |
 
 `theme-color` follows the page background: `#f6f7f5` in light mode, `#15181c` in dark mode.
 
