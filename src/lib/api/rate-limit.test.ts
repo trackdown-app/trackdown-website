@@ -59,14 +59,17 @@ describe("RateLimit", () => {
         expect(limit.hit("a")).toMatchObject({ allowed: false });
     });
 
-    it("evicts the oldest key once maxKeys is reached", () => {
+    it("keeps active keys intact and routes excess keys to an overflow bucket", () => {
         const limit = new RateLimit({ limit: 1, windowMs: 60_000, maxKeys: 2 });
         expect(limit.hit("a")).toEqual({ allowed: true });
         expect(limit.hit("b")).toEqual({ allowed: true });
         expect(limit.hit("a")).toMatchObject({ allowed: false });
 
-        // Inserting a third key evicts the oldest ("a") to enforce the cap.
+        // Active keys keep their quotas; new keys share the overflow bucket.
         expect(limit.hit("c")).toEqual({ allowed: true });
-        expect(limit.hit("a")).toEqual({ allowed: true });
+        expect(limit.hit("d")).toMatchObject({ allowed: false });
+        expect(limit.hit("a")).toMatchObject({ allowed: false });
+        expect(limit.canHit("a")).toBe(false);
+        expect(limit.canHit("e")).toBe(false);
     });
 });

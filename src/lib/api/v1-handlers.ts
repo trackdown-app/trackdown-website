@@ -111,7 +111,7 @@ export const revealHandlers = restHandlers(
             revealAnswer(input, serviceContext),
         ),
     },
-    { limits: [gameRateLimit, revealRateLimit] },
+    { limits: [revealRateLimit, gameRateLimit] },
 );
 
 /**

@@ -122,12 +122,35 @@ export function rateLimitRefusal(
 }
 
 /**
- * Checks one or more rate limits in order and returns the first refusal, if any.
+ * Whether `request` targets a direct TanStack Start server-function HTTP
+ * endpoint (`/_serverFn/...`), as opposed to an SSR page navigation whose
+ * loaders invoke server functions in-process.
+ */
+export function isServerFnRequest(request: Request): boolean {
+    const pathname = new URL(request.url).pathname.replace(
+        /^\/(?:en|de|fr)(?=\/|$)/,
+        "",
+    );
+    return pathname.startsWith("/_serverFn/");
+}
+
+/**
+ * Checks one or more rate limits atomically: if any limit is already
+ * exhausted for this IP, refuses via that limit without charging the others.
  */
 export function firstRateLimitRefusal(
     request: Request,
     limits: readonly RateLimit[],
 ): RateLimitRefusal | null {
+    const ip = clientIp(request);
+    for (const limit of limits) {
+        if (!limit.canHit(ip)) {
+            const refusal = rateLimitRefusal(request, limit);
+            if (refusal != null) {
+                return refusal;
+            }
+        }
+    }
     for (const limit of limits) {
         const refusal = rateLimitRefusal(request, limit);
         if (refusal != null) {
@@ -137,23 +160,30 @@ export function firstRateLimitRefusal(
     return null;
 }
 
+export type BoundedBodyResult =
+    | { ok: true; bytes: Uint8Array }
+    | { ok: false; reason: "too_large" | "read_error" };
+
 /**
- * Reads `request`'s body into a byte array up to `maxBytes`. Returns `null`
- * (aborting the stream early) if `Content-Length` or the streamed bytes exceed
- * `maxBytes`.
+ * Reads `request`'s body into a byte array up to `maxBytes`. Aborts early if
+ * `Content-Length` or the streamed bytes exceed `maxBytes`, and returns a
+ * typed failure on stream read errors so callers can answer 400 cleanly.
  */
 export async function readBoundedBody(
     request: Request,
     maxBytes: number,
-): Promise<Uint8Array | null> {
+): Promise<BoundedBodyResult> {
     const declared = request.headers.get("Content-Length");
     if (declared != null && /^\d+$/.test(declared.trim())) {
         if (Number(declared.trim()) > maxBytes) {
-            return null;
+            if (request.body != null) {
+                void request.body.cancel().catch(() => {});
+            }
+            return { ok: false, reason: "too_large" };
         }
     }
     if (request.body == null) {
-        return new Uint8Array(0);
+        return { ok: true, bytes: new Uint8Array(0) };
     }
     const reader = request.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -169,20 +199,22 @@ export async function readBoundedBody(
                 // Do not await cancel(): on a tee'd `request.clone()` stream,
                 // cancel() waits until the other branch is also read or canceled.
                 void reader.cancel().catch(() => {});
-                return null;
+                return { ok: false, reason: "too_large" };
             }
             chunks.push(value);
         }
+    } catch {
+        return { ok: false, reason: "read_error" };
     } finally {
         reader.releaseLock();
     }
-    const result = new Uint8Array(total);
+    const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) {
-        result.set(chunk, offset);
+        bytes.set(chunk, offset);
         offset += chunk.byteLength;
     }
-    return result;
+    return { ok: true, bytes };
 }
 
 /**

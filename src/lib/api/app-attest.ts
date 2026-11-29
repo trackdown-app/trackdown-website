@@ -123,13 +123,13 @@ export async function assertionPayload(
 ): Promise<string> {
     const url = new URL(request.url);
     const body = await readBoundedBody(request.clone(), maxAssertionBodyBytes);
-    if (body == null) throw invalid();
+    if (!body.ok) throw invalid();
     return [
         "trackdown-app-attest-v1",
         timestamp,
         request.method,
         url.pathname + url.search,
-        createHash("sha256").update(body).digest("hex"),
+        createHash("sha256").update(body.bytes).digest("hex"),
     ].join("\n");
 }
 

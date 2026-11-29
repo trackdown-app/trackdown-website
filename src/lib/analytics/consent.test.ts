@@ -168,6 +168,19 @@ describe("POST /consent", () => {
         );
         expect(multipart.status).toBe(400);
         expect(multipart.headers.get("Set-Cookie")).toBeNull();
+
+        const lookalike = await postConsent(
+            new Request("https://trackdown.nl/consent", {
+                method: "POST",
+                headers: {
+                    Origin: "https://trackdown.nl",
+                    "Content-Type": "application/x-www-form-urlencoded-extra",
+                },
+                body: "answer=accept&return=/",
+            }),
+        );
+        expect(lookalike.status).toBe(400);
+        expect(lookalike.headers.get("Set-Cookie")).toBeNull();
     });
 
     it.each([

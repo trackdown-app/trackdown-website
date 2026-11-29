@@ -133,14 +133,19 @@ export function restPost<S extends z.ZodType, O>(
 ): RestHandler {
     return async ({ request, params }) => {
         const raw = await readBoundedBody(request, maxRestPostBytes);
-        if (raw == null) {
+        if (!raw.ok) {
             return errorResponse(
-                new ApiError("invalid_input", "the request body is too large"),
+                new ApiError(
+                    "invalid_input",
+                    raw.reason === "too_large"
+                        ? "the request body is too large"
+                        : "the request body could not be read",
+                ),
             );
         }
         let body: unknown;
         try {
-            body = JSON.parse(new TextDecoder().decode(raw));
+            body = JSON.parse(new TextDecoder().decode(raw.bytes));
         } catch {
             return errorResponse(
                 new ApiError("invalid_input", "the request body is not JSON"),

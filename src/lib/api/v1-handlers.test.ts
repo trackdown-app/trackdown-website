@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiErrorBodySchema } from "@/lib/api/api-error";
+import { isServerFnRequest } from "@/lib/api/request-guard";
 import type { RestContext, RestHandler } from "@/lib/api/rest";
 import {
     attestChallengeHandlers,
@@ -603,6 +604,27 @@ describe("the rate limit on a guess and the reveal", () => {
             expect((await revealFrom("203.0.113.15")).status).toBe(200);
         }
         expect((await revealFrom("203.0.113.15")).status).toBe(429);
+        // Denied reveals must not drain the shared guess quota.
+        for (let hit = 0; hit < 50; hit += 1) {
+            expect((await revealFrom("203.0.113.15")).status).toBe(429);
+        }
+        expect((await guessFrom("203.0.113.15")).status).toBe(200);
+    });
+
+    it("distinguishes direct server-function HTTP calls from SSR page navigations", () => {
+        expect(
+            isServerFnRequest(
+                new Request("https://trackdown.nl/nl", {
+                    headers: { "Sec-Fetch-Site": "cross-site" },
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            isServerFnRequest(new Request("https://trackdown.nl/_serverFn/abc")),
+        ).toBe(true);
+        expect(
+            isServerFnRequest(new Request("https://trackdown.nl/en/_serverFn/abc")),
+        ).toBe(true);
     });
 
     it("counts each IP on its own", async () => {

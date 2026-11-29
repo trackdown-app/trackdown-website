@@ -211,22 +211,22 @@ The game data is private: the API must make scraping the whole data set slow and
 
 ### Rate limit
 
-Operations are rate limited per IP across both REST routes (`guarded` in `src/lib/api/rest.ts`, running after `unknownClientError` and **before** `appAttestError` so unrate-limited traffic cannot flood Upstash Redis lookups) and web server functions (`src/lib/api/server-fn-guard.ts`, running in function middleware **before** Zod `.validator()`):
+Operations are rate limited per IP across both REST routes (`guarded` in `src/lib/api/rest.ts`, running after `unknownClientError` and **before** `appAttestError` so unrate-limited traffic cannot flood Upstash Redis lookups) and direct web server-function HTTP requests (`/_serverFn/*` in `src/lib/api/server-fn-guard.ts`, running in function middleware **before** Zod `.validator()`, while `src/start.ts` rejects declared `/_serverFn/*` bodies over 32 KiB at request ingress). In-process SSR loader calls do not spend these RPC rate limits.
 
 - **Guesses and reveals** share `gameRateLimit`: 60 calls a minute per IP.
-- **Reveals** also pass `revealRateLimit`: 15 calls a minute per IP, since a reveal returns up to six full unredacted trips per call.
+- **Reveals** also pass `revealRateLimit`: 15 calls a minute per IP, since a reveal returns up to six full unredacted trips per call. Multi-limit admission is atomic: a refused reveal does not consume `gameRateLimit`.
 - **App Attest enrollment** (`/api/v1/attest/challenge`, `/api/v1/attest`) passes `attestRateLimit`: 20 calls a minute per IP.
-- **Read routes and fallback REST routes** (`meta`, `todayPuzzle`, `puzzleArchive`, `stations`, 405/404 under `/api/v1`, and the web's read server functions) pass `apiReadRateLimit`: 120 calls a minute per IP.
+- **Read routes and fallback REST routes** (`meta`, `todayPuzzle`, `puzzleArchive`, `stations`, 405/404 under `/api/v1`, and direct `/_serverFn/*` calls to read server functions) pass `apiReadRateLimit`: 120 calls a minute per IP.
 
-Past any limit the call answers `rate_limited` (429) with `Retry-After`, and the service never runs.
+Past any limit, REST routes answer `rate_limited` (HTTP 429) with `Retry-After`; web server functions throw `ApiError("rate_limited", ...)` through Start's RPC serialization, and the service never runs.
 
 - **The IP** is `x-real-ip`, else the first entry of `x-forwarded-for` (`clientIp`). Vercel sets both itself, so a client cannot choose its own. Without them (locally, in a test) every call shares `unknown`.
-- **The counter** is `RateLimit` (`src/lib/api/rate-limit.ts`): one TanStack Pacer `RateLimiter` (`@tanstack/pacer`, fixed window) per IP, held in the server instance's memory with a hard cap of 10,000 keys (sweeping expired entries and evicting the oldest entry if still full).
+- **The counter** is `RateLimit` (`src/lib/api/rate-limit.ts`): one TanStack Pacer `RateLimiter` (`@tanstack/pacer`, fixed window) per IP, held in the server instance's memory up to 10,000 keys; once full of active windows, new keys share a bounded overflow bucket so active IP quotas are never evicted or reset.
 - **Per instance**: on Vercel each warm function instance counts on its own, so the limit is a brake, not an exact global count. A Vercel WAF rate-limit rule or a shared store (Upstash) can take over if a scraper spreads across instances.
 
 ### Cross-origin calls
 
-Browsers may only call the API from the site's own origin. Every REST route (`guarded`: each method, the 405 handler, so a preflight too, and an unknown path) and the game's server functions answer a call whose `Sec-Fetch-Site` is `cross-site` or `same-site`, or whose `Origin` header names another origin (including scheme or host mismatch) or is `null`, with `cross_origin` (403) before anything else (`crossOriginError`). The answer carries no CORS headers, so the browser keeps even the error from the calling page. A call without `Origin` or cross-site `Sec-Fetch-Site` is not a cross-origin browser call: the iOS app, `curl`, or the site's own page loads; it goes on to the [client check](#client-identification) and the rate limit.
+Browsers may only call the API from the site's own origin. Every REST route (`guarded`: each method, the 405 handler, so a preflight too, and an unknown path) and direct `/_serverFn/*` HTTP calls answer a request whose `Sec-Fetch-Site` is `cross-site` or `same-site`, or whose `Origin` header names another origin (including scheme or host mismatch) or is `null`, with `cross_origin` (403) before anything else (`crossOriginError`). In-process SSR loader calls during a page navigation (including links followed from external sites, which send `Sec-Fetch-Site: cross-site`) are exempt from `crossOriginError`. The answer carries no CORS headers, so the browser keeps even the error from the calling page. A call without `Origin` or cross-site `Sec-Fetch-Site` is not a cross-origin browser call: the iOS app or `curl` goes on to the [client check](#client-identification) and the rate limit.
 
 ### Client identification
 
@@ -335,9 +335,11 @@ cache policy. Before rollout, deploy to a fresh deployment and purge any existin
 CDN entries from earlier cacheable routes. Redis keys are scoped by Vercel
 environment (locally `development`), Team ID and bundle ID, so a development
 registration cannot be used in Production. Use separate Redis databases for
-preview and production as well. Registration records carry a rolling 180-day
-TTL (`registrationTtlSeconds`) that refreshes on every verified assertion, so
-active installations remain valid while unused keys expire automatically.
+preview and production as well. Registration records carry a rolling 180-day TTL (`registrationTtlSeconds`) set
+on new enrollments and refreshed on every verified assertion (pre-existing keys
+acquire the expiry on their next verified assertion). Enforced iOS clients should
+re-enroll with a fresh key (`challenge` → `attest`) if they receive
+`unknown_client` after more than 180 days of inactivity.
 
 ### Logs
 

@@ -91,6 +91,15 @@ describe("withSecurityHeaders", () => {
         expect(response.headers.get("Location")).toBe("https://trackdown.nl/nl");
         expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     });
+    it("uses same-origin-allow-popups COOP on Preview for the Vercel Toolbar", () => {
+        const { headers } = withSecurityHeaders(new Response("ok"), "abc", {
+            vercelToolbar: true,
+        });
+
+        expect(headers.get("Cross-Origin-Opener-Policy")).toBe(
+            "same-origin-allow-popups",
+        );
+    });
 });
 
 describe("staticSecurityHeaders", () => {
@@ -102,7 +111,7 @@ describe("staticSecurityHeaders", () => {
             "Cross-Origin-Resource-Policy",
         );
         expect(staticSecurityHeaders["Cross-Origin-Opener-Policy"]).toBe(
-            "same-origin",
+            "same-origin-allow-popups",
         );
     });
 });

@@ -45,15 +45,17 @@ export async function postConsent(request: Request): Promise<Response> {
     const headers = new Headers({ "Cache-Control": "private, no-store" });
     if (!sameOrigin) return new Response(null, { status: 403, headers });
 
-    const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
-    if (!contentType.startsWith("application/x-www-form-urlencoded")) {
+    const mediaType =
+        request.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() ??
+        "";
+    if (mediaType !== "application/x-www-form-urlencoded") {
         return new Response(null, { status: 400, headers });
     }
     const raw = await readBoundedBody(request, maxConsentBodyBytes);
-    if (raw == null) {
+    if (!raw.ok) {
         return new Response(null, { status: 400, headers });
     }
-    const form = new URLSearchParams(new TextDecoder().decode(raw));
+    const form = new URLSearchParams(new TextDecoder().decode(raw.bytes));
     const answer = form.get("answer");
     if (answer !== "accept" && answer !== "decline") {
         return new Response(null, { status: 400, headers });

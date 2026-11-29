@@ -1,6 +1,7 @@
 import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { createMiddleware } from "@tanstack/react-start";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { z } from "@/lib/zod";
 import { ApiError } from "@/lib/api/api-error";
 import {
     errorAttributes,
@@ -14,13 +15,47 @@ import { annotateRequest, requestLogContext } from "@/lib/logging/request-metada
 const log = createLogger("api");
 
 /**
- * Keeps intentional router control-flow and `ApiError` intact, while replacing
- * unexpected server errors (file paths, loader failures, stacks) with a safe
- * generic `ApiError` before TanStack Start serializes them to the browser.
+ * TanStack Start's Standard Schema validator throws `new Error(JSON.stringify(issues, null, 2))`.
+ * Recognize both direct ZodErrors and those serialized issue arrays so invalid
+ * web inputs map cleanly to `invalid_input` instead of flooding `internal_error` logs.
+ */
+function isValidationError(error: unknown): boolean {
+    if (error instanceof z.ZodError) {
+        return true;
+    }
+    if (!(error instanceof Error) || !error.message.trimStart().startsWith("[")) {
+        return false;
+    }
+    try {
+        const parsed: unknown = JSON.parse(error.message);
+        return (
+            Array.isArray(parsed) &&
+            parsed.length > 0 &&
+            parsed.every(
+                (item) =>
+                    typeof item === "object" &&
+                    item != null &&
+                    "message" in item &&
+                    typeof item.message === "string",
+            )
+        );
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Keeps intentional router control-flow and `ApiError` intact, maps validator
+ * rejections to `invalid_input` without error-level logs, and replaces
+ * unexpected server errors with a generic `internal_error` before Start
+ * serializes them to the browser.
  */
 function sanitizeServerFnError(error: unknown): unknown {
     if (error instanceof ApiError || isNotFound(error) || isRedirect(error)) {
         return error;
+    }
+    if (isValidationError(error)) {
+        return new ApiError("invalid_input", "Invalid input");
     }
     log.error("API operation failed", errorAttributes(error));
     return new ApiError("internal_error", "Something went wrong on the server");
@@ -52,10 +87,10 @@ export const serverFunctionSpan = createMiddleware({ type: "function" }).server(
                     if (isNotFound(error) || isRedirect(error)) {
                         throw error;
                     }
-                    if (error instanceof ApiError) {
-                        throw error;
+                    const sanitized = sanitizeServerFnError(error);
+                    if (sanitized instanceof Error) {
+                        throw sanitized;
                     }
-                    log.error("API operation failed", errorAttributes(error));
                     throw new ApiError(
                         "internal_error",
                         "Something went wrong on the server",
@@ -63,12 +98,10 @@ export const serverFunctionSpan = createMiddleware({ type: "function" }).server(
                 }
                 // Start returns caught handler errors on next() as well as throws.
                 if ("error" in result && result.error != null) {
-                    span.setAttributes(errorAttributes(result.error));
+                    const sanitized = sanitizeServerFnError(result.error);
+                    span.setAttributes(errorAttributes(sanitized));
                     span.setStatus({ code: SpanStatusCode.ERROR });
-                    return {
-                        ...result,
-                        error: sanitizeServerFnError(result.error),
-                    };
+                    return { ...result, error: sanitized };
                 }
                 if ("result" in result) {
                     span.setAttributes(operationAttributes(result.result));

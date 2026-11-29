@@ -4,13 +4,17 @@ import {
     apiReadRateLimit,
     gameRateLimit,
     guardGameRequest,
+    isServerFnRequest,
     revealRateLimit,
 } from "@/lib/api/request-guard";
 
 /**
  * Function middlewares that enforce cross-origin and rate-limit guards BEFORE
- * `.validator()` runs. Each calls `createMiddleware().server(...)` directly so
- * TanStack Start's compiler strips the server-only imports from client bundles.
+ * `.validator()` runs on direct `/_serverFn/...` HTTP calls. Internal SSR
+ * loader invocations share the outer document request (which may carry
+ * `Sec-Fetch-Site: cross-site` from an external link) and skip these HTTP RPC
+ * guards. Each calls `createMiddleware().server(...)` directly so TanStack
+ * Start strips the server-only imports from client bundles.
  */
 export const guessGuardMiddleware = createMiddleware({
     type: "function",
@@ -21,7 +25,9 @@ export const guessGuardMiddleware = createMiddleware({
     } catch {
         return next();
     }
-    guardGameRequest(request, [gameRateLimit]);
+    if (isServerFnRequest(request)) {
+        guardGameRequest(request, [gameRateLimit]);
+    }
     return next();
 });
 
@@ -34,7 +40,9 @@ export const revealGuardMiddleware = createMiddleware({
     } catch {
         return next();
     }
-    guardGameRequest(request, [gameRateLimit, revealRateLimit]);
+    if (isServerFnRequest(request)) {
+        guardGameRequest(request, [revealRateLimit, gameRateLimit]);
+    }
     return next();
 });
 
@@ -47,6 +55,8 @@ export const readGuardMiddleware = createMiddleware({
     } catch {
         return next();
     }
-    guardGameRequest(request, [apiReadRateLimit]);
+    if (isServerFnRequest(request)) {
+        guardGameRequest(request, [apiReadRateLimit]);
+    }
     return next();
 });
