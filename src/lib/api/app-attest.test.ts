@@ -8,7 +8,9 @@ import {
     checkAssertion,
     issueAttestChallenge,
     registerAttestation,
+    registrationTtlSeconds,
 } from "@/lib/api/app-attest";
+import { RateLimit } from "@/lib/api/rate-limit";
 import { guarded, jsonResponse } from "@/lib/api/rest";
 
 const mocks = vi.hoisted(() => ({
@@ -26,7 +28,14 @@ vi.mock("node-app-attest", () => ({
     verifyAssertion: mocks.verifyAssertion,
 }));
 const keyId = Buffer.alloc(32, 1).toString("base64");
-const certificate = new X509Certificate(rootCertificates[0] ?? "").raw;
+const validPem = rootCertificates.find((pem) => {
+    const parsed = new X509Certificate(pem);
+    return (
+        Date.now() >= Date.parse(parsed.validFrom) &&
+        Date.now() <= Date.parse(parsed.validTo)
+    );
+});
+const certificate = new X509Certificate(validPem ?? "").raw;
 const attestation = (
     await cbor.encodeAsync({ attStmt: { x5c: [certificate, certificate] } })
 ).toString("base64");
@@ -88,8 +97,9 @@ describe("App Attest", () => {
             const response = await handler({ request: request(), params: {} });
             expect(response.status).toBe(200);
             expect(response.headers.get("Cache-Control")).toBe(
-                "public, max-age=86400",
+                "private, max-age=86400",
             );
+            expect(response.headers.get("Vercel-CDN-Cache-Control")).toBeNull();
             await expect(issueAttestChallenge({ keyId })).rejects.toMatchObject({
                 code: "not_found",
             });
@@ -123,7 +133,7 @@ describe("App Attest", () => {
         expect(mocks.set).toHaveBeenCalledWith(
             expect.any(String),
             JSON.stringify({ publicKey: "public", signCount: 0 }),
-            { nx: true },
+            { nx: true, ex: registrationTtlSeconds },
         );
         mocks.getdel.mockResolvedValue(null);
         await expect(
@@ -149,7 +159,7 @@ describe("App Attest", () => {
         expect(mocks.set).toHaveBeenCalledWith(
             expect.stringContaining("attest:production:"),
             expect.any(String),
-            { nx: true },
+            { nx: true, ex: registrationTtlSeconds },
         );
     });
     it("binds exact method, target and body without consuming original request", async () => {
@@ -204,5 +214,30 @@ describe("App Attest", () => {
             await appAttestError(new Request("https://trackdown.nl/api/v1/attest")),
         ).toBeNull();
         expect(mocks.get).not.toHaveBeenCalled();
+    });
+    it("rate-limits guarded requests before querying Redis for App Attest", async () => {
+        vi.stubEnv("TRACKDOWN_ATTEST_MODE", "enforce");
+        const limit = new RateLimit({ limit: 1, windowMs: 60_000 });
+        const handler = guarded(() => Promise.resolve(jsonResponse({})), {
+            limits: [limit],
+        });
+        function makeReq() {
+            const req = request();
+            req.headers.set("x-real-ip", "203.0.113.88");
+            return req;
+        }
+
+        expect((await handler({ request: makeReq(), params: {} })).status).toBe(200);
+        expect(mocks.get).toHaveBeenCalledTimes(1);
+
+        const limited = await handler({ request: makeReq(), params: {} });
+        expect(limited.status).toBe(429);
+        expect(mocks.get).toHaveBeenCalledTimes(1);
+    });
+    it("rejects assertion bodies exceeding 64 KiB", async () => {
+        const oversized = request("x".repeat(65_537));
+        await expect(
+            assertionPayload(oversized, "1234567890"),
+        ).rejects.toMatchObject({ code: "unknown_client" });
     });
 });

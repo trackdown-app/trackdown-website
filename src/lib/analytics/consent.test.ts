@@ -143,11 +143,41 @@ describe("POST /consent", () => {
         expect(response.headers.get("Set-Cookie")).toBeNull();
     });
 
+    it("refuses oversized or non-urlencoded bodies", async () => {
+        const oversized = await postConsent(
+            new Request("https://trackdown.nl/consent", {
+                method: "POST",
+                headers: {
+                    Origin: "https://trackdown.nl",
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: `answer=accept&return=/${"a".repeat(5_000)}`,
+            }),
+        );
+        expect(oversized.status).toBe(400);
+        expect(oversized.headers.get("Set-Cookie")).toBeNull();
+
+        const form = new FormData();
+        form.set("answer", "accept");
+        const multipart = await postConsent(
+            new Request("https://trackdown.nl/consent", {
+                method: "POST",
+                headers: { Origin: "https://trackdown.nl" },
+                body: form,
+            }),
+        );
+        expect(multipart.status).toBe(400);
+        expect(multipart.headers.get("Set-Cookie")).toBeNull();
+    });
+
     it.each([
         "https://elsewhere.test",
         "//elsewhere.test/path",
+        "/.//elsewhere.test/path",
+        "/a/..//elsewhere.test/path",
         "/\\elsewhere.test/path",
         "/\n/elsewhere.test/path",
+        "/\x00/elsewhere.test/path",
         "relative",
     ])("never redirects outside this site: %s", async (returnTo) => {
         const response = await submit("accept", returnTo);

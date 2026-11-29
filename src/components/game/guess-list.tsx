@@ -93,7 +93,9 @@ export function GuessList({
     );
 
     return (
-        <div className="flex flex-col">
+        // `ph-no-capture` keeps PostHog autocapture from recording guessed
+        // station names and trip details after analytics consent is given.
+        <div className="ph-no-capture flex flex-col">
             {header}
             <div className="relative">
                 <ol

@@ -4,19 +4,32 @@ import {
     consentSettingsParameter,
     createConsentRecord,
 } from "@/lib/analytics/consent";
+import { readBoundedBody } from "@/lib/api/request-guard";
+
+const maxConsentBodyBytes = 4_096;
+const maxReturnPathLength = 2_048;
 
 /** Only a local path can be the destination of a consent form. */
-function returnPath(value: FormDataEntryValue | null, origin: string): string {
+function returnPath(value: string | null, origin: string): string {
     if (
-        typeof value !== "string" ||
+        value == null ||
+        value.length > maxReturnPathLength ||
         !value.startsWith("/") ||
         value.startsWith("//") ||
-        /[\\\r\n\t]/.test(value)
+        // eslint-disable-next-line no-control-regex
+        /[\\\x00-\x1f\x7f]/.test(value)
     ) {
         return "/";
     }
-    const url = new URL(value, origin);
-    if (url.origin !== origin) return "/";
+    let url: URL;
+    try {
+        url = new URL(value, origin);
+    } catch {
+        return "/";
+    }
+    // Reject protocol-relative paths produced by dot-segment normalization
+    // (such as `/.//elsewhere.test`).
+    if (url.origin !== origin || url.pathname.startsWith("//")) return "/";
     url.searchParams.delete(consentSettingsParameter);
     return `${url.pathname}${url.search}`;
 }
@@ -32,12 +45,15 @@ export async function postConsent(request: Request): Promise<Response> {
     const headers = new Headers({ "Cache-Control": "private, no-store" });
     if (!sameOrigin) return new Response(null, { status: 403, headers });
 
-    let form: FormData;
-    try {
-        form = await request.formData();
-    } catch {
+    const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
+    if (!contentType.startsWith("application/x-www-form-urlencoded")) {
         return new Response(null, { status: 400, headers });
     }
+    const raw = await readBoundedBody(request, maxConsentBodyBytes);
+    if (raw == null) {
+        return new Response(null, { status: 400, headers });
+    }
+    const form = new URLSearchParams(new TextDecoder().decode(raw));
     const answer = form.get("answer");
     if (answer !== "accept" && answer !== "decline") {
         return new Response(null, { status: 400, headers });

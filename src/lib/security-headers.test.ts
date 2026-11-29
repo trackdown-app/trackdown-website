@@ -31,6 +31,8 @@ describe("withSecurityHeaders", () => {
         );
         expect(headers.get("Permissions-Policy")).toContain("camera=()");
         expect(headers.get("Permissions-Policy")).toContain("geolocation=()");
+        expect(headers.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
+        expect(headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
     });
 
     it("sends a Content-Security-Policy with the response's nonce", () => {
@@ -92,9 +94,15 @@ describe("withSecurityHeaders", () => {
 });
 
 describe("staticSecurityHeaders", () => {
-    it("carries no Content-Security-Policy", () => {
+    it("carries no Content-Security-Policy or Cross-Origin-Resource-Policy", () => {
         expect(Object.keys(staticSecurityHeaders)).not.toContain(
             "Content-Security-Policy",
+        );
+        expect(Object.keys(staticSecurityHeaders)).not.toContain(
+            "Cross-Origin-Resource-Policy",
+        );
+        expect(staticSecurityHeaders["Cross-Origin-Opener-Policy"]).toBe(
+            "same-origin",
         );
     });
 });

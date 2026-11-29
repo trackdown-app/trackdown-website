@@ -1,6 +1,7 @@
 import { z } from "@/lib/zod";
 import type { Attributes } from "@opentelemetry/api";
 import { ApiError, apiErrorCodeSchema } from "@/lib/api/api-error";
+import { appVersionPattern } from "@/lib/api/client-headers";
 import { networkIdSchema } from "@/lib/data/networks";
 
 export const functionNameSchema = z.enum([
@@ -18,9 +19,16 @@ export const routeSchema = z.enum([
     "/consent",
     "/",
     "/hoe-te-spelen",
+    "/over",
+    "/privacy",
+    "/voorwaarden",
+    "/robots.txt",
+    "/sitemap.xml",
     "/{network}",
     "/{network}/archief",
     "/{network}/archief/{number}",
+    "/api/v1/attest",
+    "/api/v1/attest/challenge",
     "/api/v1/meta",
     "/api/v1/openapi.json",
     "/api/v1/{network}/stations",
@@ -30,6 +38,17 @@ export const routeSchema = z.enum([
     "/api/v1/{network}/puzzles/{number}/reveal",
     "/_serverFn/{id}",
     "unknown",
+]);
+
+export const refusalReasonSchema = z.enum([
+    "missing_client_key",
+    "unknown_client_key",
+    "missing_app_version",
+    "invalid_app_version",
+    "cross_origin",
+    "rate_limited",
+    "attest_failed",
+    "attest_store_unavailable",
 ]);
 
 // Values as well as keys are constrained: an attacker cannot put a station
@@ -48,6 +67,9 @@ const attributesSchema = z.object({
     "trackdown.outcome": z
         .enum(["ok", "refused", "error", "cancelled", ...apiErrorCodeSchema.options])
         .optional(),
+    "trackdown.refusal_reason": refusalReasonSchema.optional(),
+    "trackdown.app_version": z.string().regex(appVersionPattern).optional(),
+    "trackdown.attest.unavailable": z.boolean().optional(),
     "error.type": z
         .enum(["internal_error", ...apiErrorCodeSchema.options])
         .optional(),

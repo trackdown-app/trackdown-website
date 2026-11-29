@@ -365,6 +365,30 @@ describe("privacy boundaries", () => {
             "trackdown.puzzle.number": 42,
         });
         expect(
+            requestAttributes(
+                new Request(
+                    "https://trackdown.test/de/nl/archief/42?station=secret",
+                ),
+            ),
+        ).toMatchObject({
+            "http.route": "/{network}/archief/{number}",
+            "trackdown.network": "nl",
+            "trackdown.puzzle.number": 42,
+        });
+        expect(
+            requestAttributes(new Request("https://trackdown.test/fr/privacy"))[
+                "http.route"
+            ],
+        ).toBe("/privacy");
+        expect(
+            requestAttributes(
+                new Request("https://trackdown.test/api/v1/attest/challenge"),
+            ),
+        ).toMatchObject({
+            "http.route": "/api/v1/attest/challenge",
+            "request.kind": "api",
+        });
+        expect(
             requestAttributes(new Request("https://trackdown.test/ch/archief/1"))[
                 "http.route"
             ],
@@ -392,6 +416,22 @@ describe("privacy boundaries", () => {
             }),
         ).toEqual({ "trackdown.network": "nl" });
         expect(safeAttributes({ "trackdown.network": "secret" })).toEqual({});
+    });
+
+    it("preserves structured API security warnings when the console bridge is active", async () => {
+        startTelemetry();
+        createLogger("api").warn("API App Attest verification failed", {
+            "trackdown.refusal_reason": "attest_store_unavailable",
+            "trackdown.attest.unavailable": true,
+        });
+        await globalThis.trackdownTelemetry?.flush();
+        const record = records().find(
+            (entry) => entry.body === "API App Attest verification failed",
+        );
+        expect(record?.attributes).toEqual({
+            "trackdown.refusal_reason": "attest_store_unavailable",
+            "trackdown.attest.unavailable": true,
+        });
     });
 
     it("suppresses third-party console arguments and raw API errors in both outputs", async () => {

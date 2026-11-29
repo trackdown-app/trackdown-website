@@ -10,6 +10,12 @@ type Message =
     | "Request completed"
     | "Request failed"
     | "API operation failed"
+    | "API client refused"
+    | "API cross-origin refused"
+    | "API rate limit exceeded"
+    | "API App Attest verification failed"
+    | "TRACKDOWN_CLIENT_KEYS is not set; every REST call is refused"
+    | "Route render failed"
     | "Console warning; details suppressed"
     | "Console error; details suppressed"
     | "Telemetry export failed";

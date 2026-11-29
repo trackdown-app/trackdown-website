@@ -35,6 +35,7 @@ export const staticSecurityHeaders: Readonly<Record<string, string>> = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": PERMISSIONS_POLICY,
+    "Cross-Origin-Opener-Policy": "same-origin",
 };
 
 /**
@@ -130,11 +131,15 @@ export function securityHeaders(
     nonce?: string,
     options: ContentSecurityPolicyOptions = {},
 ): Record<string, string> {
+    const base = {
+        ...staticSecurityHeaders,
+        "Cross-Origin-Resource-Policy": "same-origin",
+    };
     if (nonce == null) {
-        return { ...staticSecurityHeaders };
+        return base;
     }
     return {
-        ...staticSecurityHeaders,
+        ...base,
         "Content-Security-Policy": contentSecurityPolicy(nonce, options),
     };
 }

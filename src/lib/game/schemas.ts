@@ -5,6 +5,7 @@ import {
     trainTypeSchema,
 } from "@/lib/data/data-schema";
 import { networkIdSchema } from "@/lib/data/networks";
+import { maxGuesses } from "@/lib/game/rules";
 import { baseLocale, locales } from "@/paraglide/runtime";
 
 // The input and output of every API operation, in one place
@@ -94,7 +95,10 @@ export const guessInputSchema = z.object({
     /** The station guessed now. */
     guess: stationCodeSchema,
     /** The player's earlier guesses at this puzzle, oldest first. */
-    earlierGuesses: z.array(stationCodeSchema).default([]),
+    earlierGuesses: z
+        .array(stationCodeSchema)
+        .max(maxGuesses - 1)
+        .default([]),
 });
 
 export type GuessInput = z.output<typeof guessInputSchema>;
@@ -168,7 +172,7 @@ export const revealInputSchema = z.object({
     network: networkIdSchema,
     number: z.coerce.number().int().positive(),
     /** Every guess the player made at this puzzle, oldest first. */
-    guesses: z.array(stationCodeSchema),
+    guesses: z.array(stationCodeSchema).max(maxGuesses),
 });
 
 export type RevealInput = z.output<typeof revealInputSchema>;

@@ -92,7 +92,7 @@ describe("Preview without App Attest configuration", () => {
             { network: "nl" },
         );
         expect(stations.status).toBe(200);
-        expect(stations.headers.get("Cache-Control")).toBe("public, max-age=86400");
+        expect(stations.headers.get("Cache-Control")).toBe("private, max-age=86400");
         const guess = await guessHandlers.POST({
             request: new Request("http://localhost/api/v1/nl/puzzles/2/guesses", {
                 method: "POST",
@@ -205,16 +205,14 @@ describe("GET /api/v1/{network}/puzzles/today", () => {
         expect(JSON.stringify(json)).not.toContain("ech");
     });
 
-    it("is kept by the CDN and a client until the next puzzle starts", async () => {
+    it("is kept privately by a client until the next puzzle starts, never by the CDN", async () => {
         const response = await call(todayPuzzleHandlers.GET, path, "GET", {
             network: "nl",
         });
 
         // 12:00Z to 22:00Z, Amsterdam's midnight in summer time.
-        expect(response.headers.get("Cache-Control")).toBe("public, max-age=36000");
-        expect(response.headers.get("Vercel-CDN-Cache-Control")).toBe(
-            "public, max-age=36000",
-        );
+        expect(response.headers.get("Cache-Control")).toBe("private, max-age=36000");
+        expect(response.headers.get("Vercel-CDN-Cache-Control")).toBeNull();
     });
 
     it("answers 400 invalid_input for a network the game has no data for", async () => {
@@ -383,6 +381,17 @@ describe("POST /api/v1/{network}/puzzles/{n}/guesses", () => {
         }
     });
 
+    it("answers 400 invalid_input for an oversized request body", async () => {
+        const response = await post(
+            JSON.stringify({ guess: "dlt", pad: "a".repeat(40_000) }),
+        );
+
+        expect(response.status).toBe(400);
+        expect(apiErrorBodySchema.parse(await response.json()).error.code).toBe(
+            "invalid_input",
+        );
+    });
+
     it("answers 405 method_not_allowed for another method", async () => {
         const response = await call(
             guessHandlers.ANY,
@@ -473,16 +482,14 @@ describe("POST /api/v1/{network}/puzzles/{n}/reveal", () => {
 describe("GET /api/v1/{network}/stations", () => {
     const path = "/api/v1/nl/stations";
 
-    it("answers 200 with every guessable station, kept by the CDN", async () => {
+    it("answers 200 with every guessable station, kept privately by the client", async () => {
         const response = await call(stationsHandlers.GET, path, "GET", {
             network: "nl",
         });
 
         expect(response.status).toBe(200);
-        expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
-        expect(response.headers.get("Vercel-CDN-Cache-Control")).toBe(
-            "public, max-age=31536000",
-        );
+        expect(response.headers.get("Cache-Control")).toBe("private, max-age=86400");
+        expect(response.headers.get("Vercel-CDN-Cache-Control")).toBeNull();
         const body = stationsOutputSchema.parse(await response.json());
         expect(body.locale).toBe("nl");
         expect(body.stations).toHaveLength(5);
@@ -574,7 +581,28 @@ describe("the rate limit on a guess and the reveal", () => {
         expect(refused.headers.get("Cache-Control")).toBe("no-store");
         expect(again.status).toBe(429);
         expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn.mock.calls[0]?.[1]).toMatchObject({ ip: "203.0.113.1" });
+        expect(warn).toHaveBeenCalledWith("[api] API rate limit exceeded", {
+            "trackdown.refusal_reason": "rate_limited",
+        });
+    });
+
+    it("enforces a tighter per-IP rate limit on reveal", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        function revealFrom(ip: string): Promise<Response> {
+            return revealHandlers.POST({
+                request: new Request("http://localhost/api/v1/nl/puzzles/2/reveal", {
+                    method: "POST",
+                    headers: { ...ios, "x-real-ip": ip },
+                    body: JSON.stringify({ guesses: ["ech"] }),
+                }),
+                params: { network: "nl", number: "2" },
+            });
+        }
+
+        for (let hit = 0; hit < 15; hit += 1) {
+            expect((await revealFrom("203.0.113.15")).status).toBe(200);
+        }
+        expect((await revealFrom("203.0.113.15")).status).toBe(429);
     });
 
     it("counts each IP on its own", async () => {
@@ -653,6 +681,16 @@ describe("a cross-origin browser call", () => {
         expect((await stations({ Origin: "null" })).status).toBe(403);
     });
 
+    it("refuses a scheme mismatch and cross-site fetch metadata", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        expect((await stations({ Origin: "https://localhost" })).status).toBe(403);
+        expect((await stations({ "Sec-Fetch-Site": "cross-site" })).status).toBe(
+            403,
+        );
+        expect((await stations({ "Sec-Fetch-Site": "same-site" })).status).toBe(403);
+    });
+
     it("answers the site's own origin and a call without Origin, such as iOS", async () => {
         expect((await stations({ Origin: "http://localhost" })).status).toBe(200);
         expect((await stations({})).status).toBe(200);
@@ -680,10 +718,9 @@ describe("the client's key and version", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
         await expectUnknownClient(await stations({}));
-        expect(warn).toHaveBeenCalledWith(
-            "API abuse: a call from an unknown client was refused",
-            expect.objectContaining({ path: "/api/v1/nl/stations" }),
-        );
+        expect(warn).toHaveBeenCalledWith("[api] API client refused", {
+            "trackdown.refusal_reason": "missing_client_key",
+        });
     });
 
     it("refuses a key the server does not accept", async () => {

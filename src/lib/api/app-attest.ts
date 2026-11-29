@@ -7,6 +7,14 @@ import { z } from "@/lib/zod";
 import { ApiError } from "@/lib/api/api-error";
 import { clientKeyHeader } from "@/lib/api/client-headers";
 import { attestKeyIdSchema } from "@/lib/api/app-attest-schemas";
+import { readBoundedBody } from "@/lib/api/request-guard";
+import { createLogger } from "@/lib/logging/logger";
+
+/** Rolling expiry (180 days) renewed on every valid assertion. */
+export const registrationTtlSeconds = 180 * 24 * 60 * 60;
+
+const maxAssertionBodyBytes = 65_536;
+const log = createLogger("api");
 
 const recordSchema = z.object({
     publicKey: z.string(),
@@ -99,8 +107,12 @@ export async function registerAttestation(input: {
     } catch {
         throw invalid();
     }
-    // Re-registration must never reset an existing replay counter.
-    await redis.set(name, JSON.stringify({ publicKey, signCount: 0 }), { nx: true });
+    // Re-registration must never reset an existing replay counter. A rolling
+    // TTL lets unused keys expire while active installations renew on use.
+    await redis.set(name, JSON.stringify({ publicKey, signCount: 0 }), {
+        nx: true,
+        ex: registrationTtlSeconds,
+    });
     return { registered: true };
 }
 
@@ -110,8 +122,8 @@ export async function assertionPayload(
     timestamp: string,
 ): Promise<string> {
     const url = new URL(request.url);
-    const body = Buffer.from(await request.clone().arrayBuffer());
-    if (body.length > 65536) throw invalid();
+    const body = await readBoundedBody(request.clone(), maxAssertionBodyBytes);
+    if (body == null) throw invalid();
     return [
         "trackdown-app-attest-v1",
         timestamp,
@@ -157,16 +169,16 @@ export async function checkAssertion(request: Request): Promise<void> {
     }
     // Compare-and-set prevents two requests verified against the same old counter
     // from both succeeding. A rejected out-of-order call may retry with new proof.
-    const updated = await redis.eval<[number], number>(
+    const updated = await redis.eval<[number, number], number>(
         `
         local record = cjson.decode(redis.call('GET', KEYS[1]) or 'null')
         if record == cjson.null or record.signCount >= tonumber(ARGV[1]) then return 0 end
         record.signCount = tonumber(ARGV[1])
-        redis.call('SET', KEYS[1], cjson.encode(record))
+        redis.call('SET', KEYS[1], cjson.encode(record), 'EX', tonumber(ARGV[2]))
         return 1
     `,
         [name],
-        [signCount],
+        [signCount, registrationTtlSeconds],
     );
     if (updated !== 1) throw invalid();
 }
@@ -181,9 +193,12 @@ export async function appAttestError(request: Request): Promise<ApiError | null>
         await checkAssertion(request);
         return null;
     } catch (error) {
-        console.warn("API App Attest verification failed", {
-            path,
-            unavailable: !(error instanceof ApiError),
+        const unavailable = !(error instanceof ApiError);
+        log.warn("API App Attest verification failed", {
+            "trackdown.refusal_reason": unavailable
+                ? "attest_store_unavailable"
+                : "attest_failed",
+            "trackdown.attest.unavailable": unavailable,
         });
         const keys = (process.env["TRACKDOWN_ATTEST_REQUIRED_CLIENT_KEYS"] ?? "")
             .split(",")

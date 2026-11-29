@@ -10,12 +10,16 @@ import { openApiDocument, openApiInputSchema } from "@/lib/api/openapi";
 import {
     errorResponse,
     guarded,
-    rateLimited,
     restGet,
     restHandlers,
     restPost,
 } from "@/lib/api/rest";
 import type { RestHandler } from "@/lib/api/rest";
+import {
+    attestRateLimit,
+    gameRateLimit,
+    revealRateLimit,
+} from "@/lib/api/request-guard";
 import { submitGuess } from "@/lib/game/guess";
 import { getMeta } from "@/lib/game/meta";
 import { getPuzzleArchive } from "@/lib/game/puzzle-archive";
@@ -36,13 +40,19 @@ import { getTodayPuzzle } from "@/lib/game/today-puzzle";
 // file in `src/routes/api/v1/` only hands its handlers to Start, so the tests
 // call these directly.
 
-export const attestChallengeHandlers = restHandlers({
-    POST: rateLimited(restPost(challengeInputSchema, issueAttestChallenge)),
-});
+export const attestChallengeHandlers = restHandlers(
+    {
+        POST: restPost(challengeInputSchema, issueAttestChallenge),
+    },
+    { limits: [attestRateLimit] },
+);
 
-export const attestHandlers = restHandlers({
-    POST: rateLimited(restPost(attestInputSchema, registerAttestation)),
-});
+export const attestHandlers = restHandlers(
+    {
+        POST: restPost(attestInputSchema, registerAttestation),
+    },
+    { limits: [attestRateLimit] },
+);
 
 /** `/api/v1/meta`: the `meta` operation for iOS; `getMetaFn` is the same for the web. */
 export const metaHandlers = restHandlers({
@@ -51,8 +61,8 @@ export const metaHandlers = restHandlers({
 
 /**
  * `/api/v1/{network}/puzzles/today`: the `todayPuzzle` operation for iOS;
- * `getTodayPuzzleFn` is the same for the web. It holds until the next puzzle
- * starts, so the CDN keeps it until then (docs/api.md#caching).
+ * `getTodayPuzzleFn` is the same for the web. Clients keep it until the next
+ * puzzle starts (docs/api.md#caching).
  */
 export const todayPuzzleHandlers = restHandlers({
     GET: restGet(
@@ -81,21 +91,28 @@ export const puzzleArchiveHandlers = restHandlers({
  * `/api/v1/{network}/puzzles/{n}/guesses`: the `guess` operation for iOS;
  * `submitGuessFn` is the same for the web.
  */
-export const guessHandlers = restHandlers({
-    POST: rateLimited(
-        restPost(guessInputSchema, (input) => submitGuess(input, serviceContext)),
-    ),
-});
+export const guessHandlers = restHandlers(
+    {
+        POST: restPost(guessInputSchema, (input) =>
+            submitGuess(input, serviceContext),
+        ),
+    },
+    { limits: [gameRateLimit] },
+);
 
 /**
  * `/api/v1/{network}/puzzles/{n}/reveal`: the `reveal` operation for iOS;
- * `revealAnswerFn` is the same for the web.
+ * `revealAnswerFn` is the same for the web. Shares `gameRateLimit` with
+ * guesses and also enforces the tighter `revealRateLimit`.
  */
-export const revealHandlers = restHandlers({
-    POST: rateLimited(
-        restPost(revealInputSchema, (input) => revealAnswer(input, serviceContext)),
-    ),
-});
+export const revealHandlers = restHandlers(
+    {
+        POST: restPost(revealInputSchema, (input) =>
+            revealAnswer(input, serviceContext),
+        ),
+    },
+    { limits: [gameRateLimit, revealRateLimit] },
+);
 
 /**
  * `/api/v1/{network}/stations`: the `stations` operation for iOS;

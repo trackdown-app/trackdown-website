@@ -146,6 +146,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           }
@@ -168,7 +171,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The answer. Kept by clients and the CDN until `nextPuzzleAt` (`Cache-Control: public, max-age=<seconds left>`).",
+            "description": "The answer. Kept privately by the client until `nextPuzzleAt` (`Cache-Control: private, max-age=<seconds left>`, or `no-store` while App Attest is enabled).",
             "content": {
               "application/json": {
                 "schema": {
@@ -188,6 +191,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -228,6 +234,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -396,7 +405,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The answer. Kept by clients for a day and by the CDN until the next deploy.",
+            "description": "The answer. Kept privately by the client for a day (`Cache-Control: private, max-age=86400`, or `no-store` while App Attest is enabled).",
             "content": {
               "application/json": {
                 "schema": {
@@ -413,6 +422,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -568,6 +580,7 @@
           },
           "station": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "minutes": {
@@ -586,6 +599,7 @@
         "properties": {
           "guess": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "steps": {
@@ -619,13 +633,16 @@
         "properties": {
           "guess": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "earlierGuesses": {
             "default": [],
+            "maxItems": 5,
             "type": "array",
             "items": {
               "type": "string",
+              "maxLength": 100,
               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
             }
           }
@@ -646,6 +663,7 @@
           },
           "guess": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "correct": {
@@ -704,6 +722,7 @@
               "string",
               "null"
             ],
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "minutes": {
@@ -827,6 +846,7 @@
           },
           "station": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "solved": {
@@ -852,6 +872,7 @@
         "properties": {
           "guess": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "correct": {
@@ -893,9 +914,11 @@
         "type": "object",
         "properties": {
           "guesses": {
+            "maxItems": 6,
             "type": "array",
             "items": {
               "type": "string",
+              "maxLength": 100,
               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
             }
           }
@@ -930,6 +953,7 @@
         "properties": {
           "code": {
             "type": "string",
+            "maxLength": 100,
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
           },
           "name": {

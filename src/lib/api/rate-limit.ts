@@ -12,6 +12,8 @@ import { RateLimiter } from "@tanstack/pacer";
 export type RateLimitOptions = {
     limit: number;
     windowMs: number;
+    /** Hard cap on distinct keys held in memory at once. Defaults to 10,000. */
+    maxKeys?: number;
 };
 
 export type RateLimitResult =
@@ -30,17 +32,22 @@ type KeyLimit = {
     refusedWindow: number | null;
 };
 
-/** How many keys may be held before the ones with an ended window are swept out. */
-const sweepAt = 10_000;
+/** Default hard cap on keys held in memory at once. */
+const defaultMaxKeys = 10_000;
+/** Minimum ms between full-map sweeps when a sweep found nothing expired. */
+const emptySweepCooldownMs = 1_000;
 
 export class RateLimit {
     readonly limit: number;
     readonly windowMs: number;
+    readonly #maxKeys: number;
     readonly #keys = new Map<string, KeyLimit>();
+    #lastEmptySweepAt = -Infinity;
 
-    constructor({ limit, windowMs }: RateLimitOptions) {
+    constructor({ limit, windowMs, maxKeys = defaultMaxKeys }: RateLimitOptions) {
         this.limit = limit;
         this.windowMs = windowMs;
+        this.#maxKeys = Math.max(1, maxKeys);
     }
 
     /** Counts one hit for `key` and says whether it is allowed. */
@@ -68,8 +75,22 @@ export class RateLimit {
         if (existing != null) {
             return existing;
         }
-        if (this.#keys.size >= sweepAt) {
-            this.#sweep();
+        if (this.#keys.size >= this.#maxKeys) {
+            const now = Date.now();
+            if (now - this.#lastEmptySweepAt >= emptySweepCooldownMs) {
+                const before = this.#keys.size;
+                this.#sweep();
+                if (this.#keys.size === before) {
+                    this.#lastEmptySweepAt = now;
+                }
+            }
+            if (this.#keys.size >= this.#maxKeys) {
+                const oldest = this.#keys.keys().next();
+                if (oldest.done !== true) {
+                    this.#keys.get(oldest.value)?.limiter.reset();
+                    this.#keys.delete(oldest.value);
+                }
+            }
         }
         const created: KeyLimit = {
             limiter: new RateLimiter(() => {}, {

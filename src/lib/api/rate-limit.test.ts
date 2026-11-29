@@ -58,4 +58,15 @@ describe("RateLimit", () => {
         expect(limit.hit("b")).toEqual({ allowed: true });
         expect(limit.hit("a")).toMatchObject({ allowed: false });
     });
+
+    it("evicts the oldest key once maxKeys is reached", () => {
+        const limit = new RateLimit({ limit: 1, windowMs: 60_000, maxKeys: 2 });
+        expect(limit.hit("a")).toEqual({ allowed: true });
+        expect(limit.hit("b")).toEqual({ allowed: true });
+        expect(limit.hit("a")).toMatchObject({ allowed: false });
+
+        // Inserting a third key evicts the oldest ("a") to enforce the cap.
+        expect(limit.hit("c")).toEqual({ allowed: true });
+        expect(limit.hit("a")).toEqual({ allowed: true });
+    });
 });
