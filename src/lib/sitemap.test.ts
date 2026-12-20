@@ -64,6 +64,10 @@ describe("sitemapXml", () => {
     it("lists no API route", () => {
         expect(xml).not.toContain("/api/");
     });
+
+    it("lists no admin page", () => {
+        expect(xml).not.toContain("/admin");
+    });
 });
 
 describe("robotsTxt", () => {

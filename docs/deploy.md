@@ -109,6 +109,24 @@ In Production, set `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
 for enforcement. Explicitly enabled enforcement never silently turns off when
 credentials are missing: required clients continue to fail closed.
 
+### Production-only admin sign-in
+
+The admin area ([admin.md](admin.md)) reads these at runtime. Like the App
+Attest ones, they are Sensitive and set in **Production only**; without Redis
+(Preview) the admin area is off whatever else is set.
+
+| Variable | What it is |
+| --- | --- |
+| `TRACKDOWN_ADMIN_GITHUB_CLIENT_ID` | The client ID of the `Trackdown admin` GitHub OAuth app, owned by `trackdown-app`, whose callback is `https://www.trackdown.nl/admin/auth/callback`. |
+| `TRACKDOWN_ADMIN_GITHUB_CLIENT_SECRET` | That OAuth app's client secret. |
+| `TRACKDOWN_ADMIN_GITHUB_IDS` | The numeric GitHub user IDs that may sign in, comma-separated. Taking one out (and redeploying) revokes that account's sessions at once. |
+| `TRACKDOWN_ADMIN_TOKEN` | The bearer token scripts send to `/api/admin/*`, such as the trackdown-data deploy. Unset, no token is accepted. |
+
+Sessions use the same `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`
+as App Attest. `TRACKDOWN_ADMIN_DEV_LOGIN` is for local development only and
+never belongs in a Vercel environment; a build ignores it, and so does
+`VERCEL_ENV=production` ([admin.md](admin.md#local-development)).
+
 ## A manual deploy
 
 With the Vercel CLI (`bunx vercel`), logged in as the owner of the scope (`bunx vercel login`):

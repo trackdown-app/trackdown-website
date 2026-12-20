@@ -137,6 +137,8 @@ GET /api/v1/nl/stations?locale=en
 
 ## The OpenAPI document
 
+The admin API under `/api/admin/*` uses the same error format but is not part of this API: it is not in the OpenAPI document, takes a maintainer's session or bearer token instead of a client key, and is described in [admin.md](admin.md#the-admin-api).
+
 An OpenAPI 3.1 document of every route under `/api/v1`, for the iOS app's [Swift OpenAPI Generator](https://github.com/apple/swift-openapi-generator) client. It is generated from the same zod schemas the routes check their input against, so it cannot describe an API the server does not answer.
 
 ```text

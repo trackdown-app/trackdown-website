@@ -50,6 +50,7 @@
   - `docs/analytics.md`: the consent banner and status, native consent forms and cookie settings, the versioned consent cookie, the browser analytics integration contract, and the typed game events.
   - `docs/errors-and-headers.md`: the security headers, the Content-Security-Policy and its nonce, the static files' headers on Vercel, the Preview toolbar hosts, and the jitless `@/lib/zod`.
   - `docs/accessibility.md`: the axe and Lighthouse budgets, the checked pages, keyboard play, names that match what is shown, font preloads and fallbacks, compression, the browser checks (`e2e/`, `playwright.config.ts`, `lighthouserc.yml`), the shifted clock and the CI job.
+  - `docs/admin.md`: the admin area at `/admin`, GitHub sign-in (Arctic, state, PKCE) and the allowlist, sessions in Redis and their cookie, sign-out, the admin API under `/api/admin/*` and its bearer token, the local development sign-in.
 - A new feature area gets its own `docs/<feature>.md`, an entry in the README's documentation list and a line in the list above.
 
 ## Strict Boolean Expressions

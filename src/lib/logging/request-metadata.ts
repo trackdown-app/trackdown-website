@@ -32,6 +32,12 @@ export function requestAttributes(request: Request): TelemetryAttributes {
         route = `/{network}${page[2] == null ? "" : "/archief"}${page[3] == null ? "" : "/{number}"}`;
     } else if (path.startsWith("/_serverFn/")) {
         route = "/_serverFn/{id}";
+    } else if (path === "/admin/") {
+        route = "/admin";
+    } else if (path.startsWith("/api/admin/") && path !== "/api/admin/session") {
+        // The admin API (docs/admin.md#the-admin-api): one template for
+        // every other operation, so no path segment reaches a log.
+        route = "/api/admin/{operation}";
     }
     const known = routeSchema.safeParse(route);
     const method = z
@@ -40,7 +46,7 @@ export function requestAttributes(request: Request): TelemetryAttributes {
     return {
         "http.request.method": method.success ? method.data : "OTHER",
         "http.route": known.success ? known.data : "unknown",
-        "request.kind": path.startsWith("/api/v1")
+        "request.kind": path.startsWith("/api/")
             ? "api"
             : route === "/_serverFn/{id}"
               ? "server-function"

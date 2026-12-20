@@ -12,6 +12,7 @@ export const functionNameSchema = z.enum([
     "getStationsFn",
     "submitGuessFn",
     "revealAnswerFn",
+    "getAdminStatusFn",
     "unknown",
 ]);
 
@@ -27,6 +28,12 @@ export const routeSchema = z.enum([
     "/{network}",
     "/{network}/archief",
     "/{network}/archief/{number}",
+    "/admin",
+    "/admin/login",
+    "/admin/auth/callback",
+    "/admin/logout",
+    "/api/admin/session",
+    "/api/admin/{operation}",
     "/api/v1/attest",
     "/api/v1/attest/challenge",
     "/api/v1/meta",
@@ -49,6 +56,9 @@ export const refusalReasonSchema = z.enum([
     "rate_limited",
     "attest_failed",
     "attest_store_unavailable",
+    "admin_unauthenticated",
+    "admin_not_allowed",
+    "admin_oauth_failed",
 ]);
 
 // Values as well as keys are constrained: an attacker cannot put a station

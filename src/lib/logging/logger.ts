@@ -3,7 +3,7 @@ import { safeAttributes } from "@/lib/logging/attributes";
 import type { TelemetryAttributes } from "@/lib/logging/attributes";
 
 type Level = "info" | "warn" | "error";
-type Scope = "server" | "http" | "api" | "console";
+type Scope = "server" | "http" | "api" | "admin" | "console";
 type Message =
     | "Server started"
     | "Server started; console only"
@@ -15,6 +15,11 @@ type Message =
     | "API rate limit exceeded"
     | "API App Attest verification failed"
     | "TRACKDOWN_CLIENT_KEYS is not set; every REST call is refused"
+    | "Admin signed in"
+    | "Admin sign-in refused"
+    | "Admin sign-in failed"
+    | "Admin request refused"
+    | "Admin request failed"
     | "Route render failed"
     | "Console warning; details suppressed"
     | "Console error; details suppressed"

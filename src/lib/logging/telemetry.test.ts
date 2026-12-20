@@ -396,6 +396,24 @@ describe("privacy boundaries", () => {
         expect(
             requestAttributes(
                 new Request(
+                    "https://trackdown.test/admin/auth/callback?code=secret&state=secret",
+                ),
+            ),
+        ).toMatchObject({
+            "http.route": "/admin/auth/callback",
+            "request.kind": "page",
+        });
+        expect(
+            requestAttributes(
+                new Request("https://trackdown.test/api/admin/secret/operation"),
+            ),
+        ).toMatchObject({
+            "http.route": "/api/admin/{operation}",
+            "request.kind": "api",
+        });
+        expect(
+            requestAttributes(
+                new Request(
                     "https://trackdown.test/api/v1/secret/puzzles/3/guesses",
                 ),
             ),

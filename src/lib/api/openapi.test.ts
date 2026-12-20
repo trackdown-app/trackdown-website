@@ -90,6 +90,10 @@ describe("the OpenAPI document", () => {
         expect(routed).toContain(openApiPath);
     });
 
+    it("leaves the admin API out", () => {
+        expect(JSON.stringify(openApiDocument)).not.toContain("/api/admin");
+    });
+
     it("gives every route the methods of its handlers", () => {
         expect(methods("/api/v1/meta")).toEqual(["get"]);
         expect(methods("/api/v1/{network}/puzzles/today")).toEqual(["get"]);
