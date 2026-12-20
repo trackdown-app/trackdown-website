@@ -207,13 +207,13 @@ describe("the site's router", () => {
             '<meta property="og:title" content="Trackdown NL · Puzzel 142"/>',
         );
         expect(html).toContain(
-            '<meta property="og:image" content="https://trackdown.nl/og-image.png"/>',
+            '<meta property="og:image" content="https://www.trackdown.nl/og-image.png"/>',
         );
         expect(html).toContain(
-            '<link rel="canonical" href="https://trackdown.nl/nl"/>',
+            '<link rel="canonical" href="https://www.trackdown.nl/nl"/>',
         );
         expect(html).toContain(
-            '<link rel="alternate" hrefLang="en" href="https://trackdown.nl/en/nl"/>',
+            '<link rel="alternate" hrefLang="en" href="https://www.trackdown.nl/en/nl"/>',
         );
         expect(html).toContain(
             '<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>',

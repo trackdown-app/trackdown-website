@@ -27,24 +27,24 @@ describe("sitemapXml", () => {
 
     it("lists every page in every language", () => {
         for (const url of [
-            "https://trackdown.nl/nl",
-            "https://trackdown.nl/en/nl",
-            "https://trackdown.nl/de/nl",
-            "https://trackdown.nl/fr/nl",
-            "https://trackdown.nl/nl/archief",
-            "https://trackdown.nl/en/nl/archief",
-            "https://trackdown.nl/gb",
-            "https://trackdown.nl/en/gb/archief",
-            "https://trackdown.nl/de/gb/archief",
-            "https://trackdown.nl/lu",
-            "https://trackdown.nl/en/lu/archief",
-            "https://trackdown.nl/ret",
-            "https://trackdown.nl/fr/ret/archief",
-            "https://trackdown.nl/be",
-            "https://trackdown.nl/de/be/archief",
-            "https://trackdown.nl/hoe-te-spelen",
-            "https://trackdown.nl/en/hoe-te-spelen",
-            "https://trackdown.nl/fr/hoe-te-spelen",
+            "https://www.trackdown.nl/nl",
+            "https://www.trackdown.nl/en/nl",
+            "https://www.trackdown.nl/de/nl",
+            "https://www.trackdown.nl/fr/nl",
+            "https://www.trackdown.nl/nl/archief",
+            "https://www.trackdown.nl/en/nl/archief",
+            "https://www.trackdown.nl/gb",
+            "https://www.trackdown.nl/en/gb/archief",
+            "https://www.trackdown.nl/de/gb/archief",
+            "https://www.trackdown.nl/lu",
+            "https://www.trackdown.nl/en/lu/archief",
+            "https://www.trackdown.nl/ret",
+            "https://www.trackdown.nl/fr/ret/archief",
+            "https://www.trackdown.nl/be",
+            "https://www.trackdown.nl/de/be/archief",
+            "https://www.trackdown.nl/hoe-te-spelen",
+            "https://www.trackdown.nl/en/hoe-te-spelen",
+            "https://www.trackdown.nl/fr/hoe-te-spelen",
         ]) {
             expect(xml).toContain(`<loc>${url}</loc>`);
         }
@@ -54,10 +54,10 @@ describe("sitemapXml", () => {
 
     it("names each page's language versions, as its head does", () => {
         expect(xml).toContain(
-            '<xhtml:link rel="alternate" hreflang="en" href="https://trackdown.nl/en/hoe-te-spelen"/>',
+            '<xhtml:link rel="alternate" hreflang="en" href="https://www.trackdown.nl/en/hoe-te-spelen"/>',
         );
         expect(xml).toContain(
-            '<xhtml:link rel="alternate" hreflang="x-default" href="https://trackdown.nl/hoe-te-spelen"/>',
+            '<xhtml:link rel="alternate" hreflang="x-default" href="https://www.trackdown.nl/hoe-te-spelen"/>',
         );
     });
 
@@ -72,6 +72,6 @@ describe("robotsTxt", () => {
 
         expect(robots).toContain("Disallow: /api/\n");
         expect(robots).toContain("Disallow: /_serverFn/\n");
-        expect(robots).toContain("Sitemap: https://trackdown.nl/sitemap.xml\n");
+        expect(robots).toContain("Sitemap: https://www.trackdown.nl/sitemap.xml\n");
     });
 });

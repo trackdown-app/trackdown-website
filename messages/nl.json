@@ -176,7 +176,7 @@
         "header": "Trackdown {network} {number}, {score}/{total}",
         "won": "Gevonden in {count}",
         "lost": "Niet gevonden",
-        "url": "https://trackdown.nl/{network}",
+        "url": "https://www.trackdown.nl/{network}",
         "minutes": "{minutes}m",
         "hoursMinutes": "{hours}u{minutes}",
         "copied": "Gekopieerd. Plak het waar je maar wilt.",

@@ -52,7 +52,7 @@ function withoutTrailingSlash(path: string): string {
     return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
-/** The absolute URL of `path` in `locale`: `/nl` is `https://trackdown.nl/en/nl` in English. */
+/** The absolute URL of `path` in `locale`: `/nl` is `https://www.trackdown.nl/en/nl` in English. */
 export function pageUrl(path: string, locale: Locale): string {
     return absoluteUrl(localizeHref(withoutTrailingSlash(path), { locale }));
 }

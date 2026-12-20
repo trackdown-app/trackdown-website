@@ -636,7 +636,7 @@ describe("GamePage", () => {
                 "●━━━━━━━━━━  2h25",
                 "●━           13m",
                 "Tracked down in 3",
-                "https://trackdown.nl/en/nl",
+                "https://www.trackdown.nl/en/nl",
             ].join("\n"),
         );
         for (const station of stations) {
@@ -698,7 +698,7 @@ describe("GamePage", () => {
         await user.click(screen.getByRole("button", { name: "Share result" }));
 
         expect(writeText).toHaveBeenCalledWith(
-            "Trackdown NL 142, 2/6\n●━  17m\nTracked down in 2\nhttps://trackdown.nl/en/nl",
+            "Trackdown NL 142, 2/6\n●━  17m\nTracked down in 2\nhttps://www.trackdown.nl/en/nl",
         );
         expect((await screen.findByRole("status")).textContent).toBe(
             "Copied. Paste it wherever you like.",

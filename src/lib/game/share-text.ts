@@ -80,7 +80,7 @@ export type ShareTextInput = {
  * ●━           17m
  * ●━           13m
  * Tracked down in 5
- * https://trackdown.nl/en/nl
+ * https://www.trackdown.nl/en/nl
  * ```
  *
  * A lost game scores `X/6` and says "Not tracked down". The last line is
