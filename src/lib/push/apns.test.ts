@@ -312,6 +312,33 @@ describe("ApnsClient", () => {
         expect(second).not.toBe(first);
     });
 
+    it("signs one new provider token for every send that saw it expire", async () => {
+        let expired: string | null = null;
+        const apns = await fakeApns((stream, received) => {
+            const jwt = readJwt(received.headers.authorization).jwt;
+            expired ??= jwt;
+            if (jwt === expired) {
+                refuse(403, { reason: "ExpiredProviderToken" })(stream, received);
+            } else {
+                ok(stream);
+            }
+        });
+
+        const results = await client({
+            origin: apns.origin,
+            concurrency: 5,
+        }).sendAll(Array.from({ length: 5 }, () => notification()));
+
+        expect(results.every((result) => result.outcome === "sent")).toBe(true);
+        const tokens = new Set(
+            apns.received.map(
+                (request) => readJwt(request.headers.authorization).jwt,
+            ),
+        );
+        expect(apns.received).toHaveLength(10);
+        expect(tokens.size).toBe(2);
+    });
+
     it("refuses a payload over 4 KB without calling APNs", async () => {
         const apns = await fakeApns();
 
@@ -380,5 +407,19 @@ describe("apnsConfigFromEnv", () => {
 
         expect(read?.keyId).toBe("KEY1234567");
         expect(read?.privateKey.asymmetricKeyType).toBe("ec");
+    });
+
+    it("is null, and logs it, when the key is not a private key", () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        vi.stubEnv("APNS_KEY_ID", "KEY1234567");
+        vi.stubEnv("APNS_TEAM_ID", "TEAM123456");
+        vi.stubEnv("APNS_BUNDLE_ID", "nl.trackdown.Trackdown");
+        vi.stubEnv("APNS_PRIVATE_KEY", "not a key");
+
+        expect(apnsConfigFromEnv()).toBeNull();
+        expect(error).toHaveBeenCalledWith(
+            "[push] APNs key is invalid",
+            expect.objectContaining({ "error.type": "internal_error" }),
+        );
     });
 });

@@ -25,7 +25,7 @@ import {
 } from "@/lib/game/schemas";
 import { serviceContext } from "@/lib/game/service-context";
 import { deviceRedisFromEnv } from "@/lib/push/device-redis";
-import { FakeDeviceRedis } from "@/test/fake-device-redis";
+import { LuaDeviceRedis } from "@/test/lua-device-redis";
 
 // The push device store: none by default, as on Preview; a test hands in an
 // in-memory one.
@@ -841,10 +841,10 @@ describe("/api/v1/devices/{deviceToken}", () => {
         network: "nl",
         topics: ["news", "upcoming:nl"],
     };
-    let redis: FakeDeviceRedis;
+    let redis: LuaDeviceRedis;
 
     beforeEach(() => {
-        redis = new FakeDeviceRedis();
+        redis = new LuaDeviceRedis();
         vi.mocked(deviceRedisFromEnv).mockReturnValue(redis);
     });
 

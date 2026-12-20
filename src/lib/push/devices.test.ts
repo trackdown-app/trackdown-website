@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/api-error";
+import { z } from "@/lib/zod";
+import { deviceRedisFromEnv } from "@/lib/push/device-redis";
 import type { RegisterDeviceInput } from "@/lib/push/device-schemas";
 import {
     deviceStaleAfterMs,
@@ -9,7 +11,9 @@ import {
     removeDevice,
 } from "@/lib/push/devices";
 import type { DeviceContext } from "@/lib/push/devices";
-import { FakeDeviceRedis } from "@/test/fake-device-redis";
+import { LuaDeviceRedis } from "@/test/lua-device-redis";
+
+// The store's real Lua scripts, run on fengari over an in-memory Redis.
 
 const tokenA = "a".repeat(64);
 const tokenB = "b".repeat(64);
@@ -17,12 +21,12 @@ const tokenC = "c".repeat(64);
 const start = new Date("2026-12-01T12:00:00.000Z");
 const day = 24 * 60 * 60 * 1000;
 
-let redis: FakeDeviceRedis;
+let redis: LuaDeviceRedis;
 let now: Date;
 let context: DeviceContext;
 
 beforeEach(() => {
-    redis = new FakeDeviceRedis();
+    redis = new LuaDeviceRedis();
     now = start;
     context = { redis: () => redis, now: () => now };
 });
@@ -40,11 +44,11 @@ function device(overrides: Partial<RegisterDeviceInput> = {}): RegisterDeviceInp
 }
 
 describe("registerDevice", () => {
-    it("keeps the device in its hash and its token in each set, in one transaction", async () => {
+    it("keeps the device in its hash and its token in each set, in one script", async () => {
         await registerDevice(device(), context);
 
-        expect(redis.transactions).toBe(1);
-        expect(await redis.hgetall(`device:${tokenA}`)).toEqual({
+        expect(redis.evals).toBe(1);
+        expect(redis.hash(`device:${tokenA}`)).toEqual({
             environment: "production",
             locale: "nl",
             timeZone: "Europe/Amsterdam",
@@ -57,7 +61,7 @@ describe("registerDevice", () => {
         expect(redis.members("devices:production")).toEqual([tokenA]);
         expect(redis.members("tz:Europe/Amsterdam")).toEqual([tokenA]);
         expect(redis.members("zones")).toEqual(["Europe/Amsterdam"]);
-        expect(await redis.zscore("devices:seen", tokenA)).toBe(start.getTime());
+        expect(redis.score("devices:seen", tokenA)).toBe(start.getTime());
     });
 
     it("moves the token between sets when its topics, environment or time zone change", async () => {
@@ -81,6 +85,19 @@ describe("registerDevice", () => {
         expect(redis.members("zones")).toEqual(["Europe/London"]);
     });
 
+    it("ends in the last registration's sets when two for one token race", async () => {
+        await Promise.all([
+            registerDevice(device({ topics: ["news"] }), context),
+            registerDevice(device({ topics: ["new-networks"] }), context),
+        ]);
+
+        expect(redis.members("topic:news")).toEqual([]);
+        expect(redis.members("topic:new-networks")).toEqual([tokenA]);
+        expect(redis.hash(`device:${tokenA}`)).toMatchObject({
+            topics: "new-networks",
+        });
+    });
+
     it("keeps a zone in zones while another token is in it", async () => {
         await registerDevice(device(), context);
         await registerDevice(device({ deviceToken: tokenB }), context);
@@ -90,56 +107,79 @@ describe("registerDevice", () => {
         expect(redis.members("zones")).toEqual(["Asia/Tokyo", "Europe/Amsterdam"]);
     });
 
-    it("stores the token in lower case, each topic once and the zone's own spelling", async () => {
+    it("stores the token in lower case, each known topic once and the zone's own spelling", async () => {
         await registerDevice(
             device({
                 deviceToken: tokenA.toUpperCase(),
                 timeZone: "europe/amsterdam",
-                topics: ["upcoming:nl", "news", "news"],
+                topics: ["upcoming:nl", "news", "news", "upcoming:zz", "weather"],
             }),
             context,
         );
 
         expect(redis.members("tz:Europe/Amsterdam")).toEqual([tokenA]);
-        expect(await redis.hgetall(`device:${tokenA}`)).toMatchObject({
+        expect(redis.members("topic:upcoming:zz")).toEqual([]);
+        expect(redis.members("topic:weather")).toEqual([]);
+        expect(redis.hash(`device:${tokenA}`)).toMatchObject({
             topics: "news,upcoming:nl",
             timeZone: "Europe/Amsterdam",
         });
     });
 
-    it("takes a token out of a topic the app no longer knows", async () => {
+    it("keeps a device with no topics in its environment and zone", async () => {
         await registerDevice(device(), context);
-        await redis.transaction([
-            {
-                op: "hset",
-                key: `device:${tokenA}`,
-                fields: { topics: "news,upcoming:xx" },
-            },
-            { op: "sadd", key: "topic:upcoming:xx", member: tokenA },
-        ]);
+        await registerDevice(device({ topics: [] }), context);
+
+        expect(redis.members("topic:news")).toEqual([]);
+        expect(redis.members("devices:production")).toEqual([tokenA]);
+        expect(redis.hash(`device:${tokenA}`)).toMatchObject({ topics: "" });
+    });
+
+    it("takes a token out of a topic the server no longer knows", async () => {
+        await registerDevice(device(), context);
+        redis.hashes.get(`device:${tokenA}`)?.set("topics", "news,upcoming:xx");
+        redis.sets.set("topic:upcoming:xx", new Set([tokenA]));
 
         await registerDevice(device({ topics: [] }), context);
 
         expect(redis.members("topic:upcoming:xx")).toEqual([]);
         expect(redis.members("topic:news")).toEqual([]);
-        expect(await redis.hgetall(`device:${tokenA}`)).toMatchObject({
-            topics: "",
-        });
     });
 
-    it("drops tokens not refreshed for 60 days along the way", async () => {
+    it("cleans up the sets a damaged hash still names", async () => {
+        redis.hashes.set(
+            `device:${tokenA}`,
+            new Map([
+                ["topics", "news"],
+                ["timeZone", "Asia/Tokyo"],
+            ]),
+        );
+        redis.sets.set("topic:news", new Set([tokenA]));
+        redis.sets.set("tz:Asia/Tokyo", new Set([tokenA]));
+        redis.sets.set("zones", new Set(["Asia/Tokyo"]));
+
+        await registerDevice(device({ topics: [] }), context);
+
+        expect(redis.members("topic:news")).toEqual([]);
+        expect(redis.members("tz:Asia/Tokyo")).toEqual([]);
+        expect(redis.members("zones")).toEqual(["Europe/Amsterdam"]);
+    });
+
+    it("drops tokens not refreshed for 60 days in the same script", async () => {
         await registerDevice(device(), context);
         now = new Date(start.getTime() + 59 * day);
         await registerDevice(device({ deviceToken: tokenB }), context);
 
         now = new Date(start.getTime() + 61 * day);
+        const evals = redis.evals;
         await registerDevice(
             device({ deviceToken: tokenC, timeZone: "Europe/Brussels" }),
             context,
         );
 
-        expect(await redis.hgetall(`device:${tokenA}`)).toBeNull();
-        expect(await redis.zscore("devices:seen", tokenA)).toBeNull();
+        expect(redis.evals).toBe(evals + 1);
+        expect(redis.hash(`device:${tokenA}`)).toBeNull();
+        expect(redis.score("devices:seen", tokenA)).toBeNull();
         expect(redis.members("topic:news")).toEqual([tokenB, tokenC]);
         expect(redis.members("tz:Europe/Amsterdam")).toEqual([tokenB]);
         expect(redis.members("zones")).toEqual([
@@ -161,7 +201,7 @@ describe("registerDevice", () => {
 
     it("answers service_unavailable when Redis fails, and logs it", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
-        vi.spyOn(redis, "hgetall").mockRejectedValue(new Error("fetch failed"));
+        vi.spyOn(redis, "eval").mockRejectedValue(new Error("fetch failed"));
 
         await expect(registerDevice(device(), context)).rejects.toMatchObject({
             code: "service_unavailable",
@@ -208,6 +248,57 @@ describe("forgetRefusedDevice", () => {
             false,
         );
         expect(redis.members("topic:news")).toEqual([tokenA]);
+    });
+
+    it("checks and forgets in one script, so a registration cannot slip between", async () => {
+        await registerDevice(device(), context);
+        const evals = redis.evals;
+
+        await forgetRefusedDevice(tokenA, start.getTime() + 1, context);
+
+        expect(redis.evals).toBe(evals + 1);
+    });
+});
+
+/** The commands of one request to Upstash's pipeline endpoint. */
+function pipelineCommands(
+    init: RequestInit | undefined,
+): ReadonlyArray<ReadonlyArray<unknown>> {
+    const body = typeof init?.body === "string" ? init.body : "[]";
+    return z.array(z.array(z.unknown())).parse(JSON.parse(body));
+}
+
+describe("on Upstash", () => {
+    it("sends each call as one EVAL over Upstash's REST API and reads its integer reply", async () => {
+        vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example.test");
+        vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
+        // Upstash's pipeline endpoint, which its client batches commands
+        // through: a list of commands in, one `{ result }` per command out.
+        const fetch = vi.fn((_url: unknown, init?: RequestInit) =>
+            Promise.resolve(
+                Response.json(pipelineCommands(init).map(() => ({ result: 1 }))),
+            ),
+        );
+        vi.stubGlobal("fetch", fetch);
+        const upstash: DeviceContext = {
+            redis: deviceRedisFromEnv,
+            now: () => now,
+        };
+
+        await registerDevice(device(), upstash);
+        await removeDevice({ deviceToken: tokenA }, upstash);
+        expect(await forgetRefusedDevice(tokenA, 0, upstash)).toBe(true);
+
+        const commands = fetch.mock.calls.flatMap(([, init]) =>
+            pipelineCommands(init),
+        );
+        expect(commands.map((command) => String(command[0]).toUpperCase())).toEqual([
+            "EVAL",
+            "EVAL",
+            "EVAL",
+        ]);
+        expect(commands[0]).toContain(tokenA);
+        expect(commands[0]).toContain("news,upcoming:nl");
     });
 });
 

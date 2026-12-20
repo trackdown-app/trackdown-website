@@ -67,6 +67,18 @@ export const pushTopicSchema = z.enum([
 
 export type PushTopic = z.infer<typeof pushTopicSchema>;
 
+/**
+ * The topics a registration may send: topic-shaped strings, so an app that
+ * still sends a topic the server has since dropped keeps registering. The
+ * service keeps only those `pushTopicSchema` knows.
+ */
+export const requestedTopicsSchema = z
+    .array(z.string().regex(/^[a-z0-9][a-z0-9:-]{0,39}$/))
+    .max(20)
+    .describe(
+        `The topics to hear about: ${pushTopicSchema.options.map((topic) => `\`${topic}\``).join(", ")}. A topic the server does not know is ignored.`,
+    );
+
 /** `PUT /api/v1/devices/{deviceToken}`: the token from the path, the rest from the body. */
 export const registerDeviceInputSchema = z.object({
     deviceToken: deviceTokenSchema,
@@ -74,7 +86,7 @@ export const registerDeviceInputSchema = z.object({
     locale: z.enum(locales),
     timeZone: timeZoneSchema,
     network: networkIdSchema,
-    topics: z.array(pushTopicSchema).max(pushTopicSchema.options.length),
+    topics: requestedTopicsSchema,
 });
 
 export type RegisterDeviceInput = z.output<typeof registerDeviceInputSchema>;

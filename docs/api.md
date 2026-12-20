@@ -153,7 +153,7 @@ DELETE /api/v1/devices/3f9a…c21e
 204
 ```
 
-- **The token** is in the path, hex, 32 to 100 bytes; the rest of a `PUT` is the JSON body. Every field is required; `topics` may be empty. The fields, the topics and what they mean are in [push.md](push.md#registering-a-device).
+- **The token** is in the path, hex, 32 to 100 bytes; the rest of a `PUT` is the JSON body. Every field is required; `topics` may be empty, and a topic the server does not know is ignored, not refused. The fields, the topics and what they mean are in [push.md](push.md#registering-a-device), and who may register a token in [push.md](push.md#who-may-register-a-token).
 - **`204 No Content`** for both, with `Cache-Control: no-store`. A `PUT` registers or refreshes the token, moving it between the store's sets when its topics or time zone changed; a `DELETE` forgets it, and answers the same for a token it never knew.
 - **`service_unavailable` (503)** without Redis, as on Preview, and when Redis does not answer. The app treats it as "try again later" and registers on its next launch.
 - **iOS only**: no server function, since the web has no push notifications. Both pass the client check, App Attest when it is on, and their own rate limit ([Rate limit](#rate-limit)).

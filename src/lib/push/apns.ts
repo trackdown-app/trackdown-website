@@ -44,7 +44,7 @@ export type ApnsConfig = {
 /**
  * `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` and `APNS_PRIVATE_KEY` (the
  * `.p8` file's PEM, its line breaks as they are or as `\n`), or `null` while
- * any is unset, as on Preview.
+ * any is unset, as on Preview, or when the key is not a private key (logged).
  */
 export function apnsConfigFromEnv(): ApnsConfig | null {
     const keyId = process.env["APNS_KEY_ID"] ?? "";
@@ -54,12 +54,14 @@ export function apnsConfigFromEnv(): ApnsConfig | null {
     if (keyId === "" || teamId === "" || bundleId === "" || pem === "") {
         return null;
     }
-    return {
-        keyId,
-        teamId,
-        bundleId,
-        privateKey: createPrivateKey(pem.replaceAll("\\n", "\n")),
-    };
+    let privateKey: KeyObject;
+    try {
+        privateKey = createPrivateKey(pem.replaceAll("\\n", "\n"));
+    } catch (error) {
+        log.error("APNs key is invalid", errorAttributes(error));
+        return null;
+    }
+    return { keyId, teamId, bundleId, privateKey };
 }
 
 /** One notification for one device. */
@@ -143,15 +145,22 @@ export class ApnsClient {
             ((token, refusedAt) => forgetRefusedDevice(token, refusedAt));
     }
 
-    /** The provider token: kept for `providerTokenTtlMs`, or a new one when `renew`. */
-    providerToken(renew = false): string {
+    /**
+     * The provider token, kept for `providerTokenTtlMs`. With `expired`, the
+     * token APNs called expired, a new one is signed only while the kept one
+     * is still that token: every send that saw the same expiry then shares
+     * one renewal, as APNs refuses renewals more often than every 20 minutes.
+     */
+    providerToken(expired?: string): string {
         const now = this.#now();
+        const kept = this.#providerToken;
         if (
-            !renew &&
-            this.#providerToken != null &&
-            now - this.#providerToken.issuedAt < providerTokenTtlMs
+            kept != null &&
+            (expired == null
+                ? now - kept.issuedAt < providerTokenTtlMs
+                : kept.value !== expired)
         ) {
-            return this.#providerToken.value;
+            return kept.value;
         }
         const header = base64url(
             JSON.stringify({ alg: "ES256", kid: this.#config.keyId }),
@@ -185,11 +194,12 @@ export class ApnsClient {
         await this.#acquire();
         let response: ApnsResponse;
         try {
+            const providerToken = this.providerToken();
             response = await this.#post(
                 notification,
                 deviceToken,
                 body,
-                this.providerToken(),
+                providerToken,
             );
             if (
                 response.status === 403 &&
@@ -199,7 +209,7 @@ export class ApnsClient {
                     notification,
                     deviceToken,
                     body,
-                    this.providerToken(true),
+                    this.providerToken(providerToken),
                 );
             }
         } catch {

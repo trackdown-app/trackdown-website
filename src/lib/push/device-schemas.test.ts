@@ -88,13 +88,24 @@ describe("registerDeviceInputSchema", () => {
         ).toBe(true);
     });
 
+    it("takes a topic the server does not know, for the service to drop", () => {
+        expect(
+            registerDeviceInputSchema.safeParse({
+                ...body,
+                topics: ["news", "upcoming:zz", "weather"],
+            }).success,
+        ).toBe(true);
+    });
+
     it.each([
         ["an unknown environment", { environment: "sandbox" }],
         ["an unknown locale", { locale: "es" }],
         ["a network the game has not", { network: "de" }],
         ["a missing time zone", { timeZone: undefined }],
         ["missing topics", { topics: undefined }],
-        ["more topics than there are", { topics: Array(50).fill("news") }],
+        ["more than 20 topics", { topics: Array(21).fill("news") }],
+        ["a topic that is not topic-shaped", { topics: ["News Today"] }],
+        ["a topic over 40 characters", { topics: ["n".repeat(41)] }],
     ])("refuses %s", (_, change) => {
         expect(
             registerDeviceInputSchema.safeParse({ ...body, ...change }).success,
