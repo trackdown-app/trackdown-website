@@ -10,16 +10,24 @@ import { openApiDocument, openApiInputSchema } from "@/lib/api/openapi";
 import {
     errorResponse,
     guarded,
+    restDelete,
     restGet,
     restHandlers,
     restPost,
+    restPut,
 } from "@/lib/api/rest";
 import type { RestHandler } from "@/lib/api/rest";
 import {
     attestRateLimit,
+    deviceRateLimit,
     gameRateLimit,
     revealRateLimit,
 } from "@/lib/api/request-guard";
+import {
+    registerDeviceInputSchema,
+    removeDeviceInputSchema,
+} from "@/lib/push/device-schemas";
+import { registerDevice, removeDevice } from "@/lib/push/devices";
 import { submitGuess } from "@/lib/game/guess";
 import { getMeta } from "@/lib/game/meta";
 import { getPuzzleArchive } from "@/lib/game/puzzle-archive";
@@ -126,6 +134,20 @@ export const stationsHandlers = restHandlers({
         "deploy",
     ),
 });
+
+/**
+ * `/api/v1/devices/{deviceToken}`: the iOS app's push registration
+ * (docs/push.md). `PUT` stores the device's topics and time zone, `DELETE`
+ * forgets it; both answer 204, and `service_unavailable` (503) without
+ * Redis, as on Preview. iOS only: the web has no push notifications.
+ */
+export const deviceHandlers = restHandlers(
+    {
+        PUT: restPut(registerDeviceInputSchema, (input) => registerDevice(input)),
+        DELETE: restDelete(removeDeviceInputSchema, (input) => removeDevice(input)),
+    },
+    { limits: [deviceRateLimit] },
+);
 
 /**
  * `/api/v1/openapi.json`: the OpenAPI document the iOS app generates its

@@ -6,6 +6,7 @@ import type { RestContext, RestHandler } from "@/lib/api/rest";
 import {
     attestChallengeHandlers,
     attestHandlers,
+    deviceHandlers,
     guessHandlers,
     metaHandlers,
     puzzleArchiveHandlers,
@@ -23,6 +24,14 @@ import {
     todayPuzzleOutputSchema,
 } from "@/lib/game/schemas";
 import { serviceContext } from "@/lib/game/service-context";
+import { deviceRedisFromEnv } from "@/lib/push/device-redis";
+import { FakeDeviceRedis } from "@/test/fake-device-redis";
+
+// The push device store: none by default, as on Preview; a test hands in an
+// in-memory one.
+vi.mock("@/lib/push/device-redis", () => ({
+    deviceRedisFromEnv: vi.fn(() => null),
+}));
 
 // The REST routes over the fixture, never the real data: the services get
 // a context that reads `fixtures/trackdown-data/`.
@@ -819,6 +828,124 @@ describe("the client's key and version", () => {
         await expectUnknownClient(
             await unknownOperationHandlers.ANY(bare("/api/v1/secrets", "GET")),
         );
+    });
+});
+
+describe("/api/v1/devices/{deviceToken}", () => {
+    const token = "ab".repeat(32);
+    const path = `/api/v1/devices/${token}`;
+    const registration = {
+        environment: "production",
+        locale: "nl",
+        timeZone: "Europe/Amsterdam",
+        network: "nl",
+        topics: ["news", "upcoming:nl"],
+    };
+    let redis: FakeDeviceRedis;
+
+    beforeEach(() => {
+        redis = new FakeDeviceRedis();
+        vi.mocked(deviceRedisFromEnv).mockReturnValue(redis);
+    });
+
+    function send(
+        method: "PUT" | "DELETE",
+        options: { token?: string; body?: string; ip?: string } = {},
+    ): Promise<Response> {
+        const deviceToken = options.token ?? token;
+        const handler =
+            method === "PUT" ? deviceHandlers.PUT : deviceHandlers.DELETE;
+        return handler({
+            request: new Request(`http://localhost/api/v1/devices/${deviceToken}`, {
+                method,
+                headers: { ...ios, "x-real-ip": options.ip ?? "203.0.113.30" },
+                ...(options.body == null ? {} : { body: options.body }),
+            }),
+            params: { deviceToken },
+        });
+    }
+
+    it("PUT answers 204 without a body and stores the device", async () => {
+        const response = await send("PUT", { body: JSON.stringify(registration) });
+
+        expect(response.status).toBe(204);
+        expect(await response.text()).toBe("");
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
+        expect(redis.members("topic:upcoming:nl")).toEqual([token]);
+        expect(redis.members("tz:Europe/Amsterdam")).toEqual([token]);
+    });
+
+    it("PUT answers 400 invalid_input for a bad body or token", async () => {
+        for (const response of [
+            await send("PUT", {
+                body: JSON.stringify({ ...registration, timeZone: "Mars/Olympus" }),
+            }),
+            await send("PUT", { body: JSON.stringify(registration), token: "abc" }),
+            await send("PUT", { body: "[]" }),
+        ]) {
+            expect(response.status).toBe(400);
+            expect(apiErrorBodySchema.parse(await response.json()).error.code).toBe(
+                "invalid_input",
+            );
+        }
+        expect(redis.keys()).toEqual([]);
+    });
+
+    it("DELETE answers 204 and forgets the device, also one it does not know", async () => {
+        await send("PUT", { body: JSON.stringify(registration) });
+
+        expect((await send("DELETE")).status).toBe(204);
+        expect(redis.keys()).toEqual([]);
+        expect((await send("DELETE")).status).toBe(204);
+    });
+
+    it("answers 503 service_unavailable without Redis, as on Preview", async () => {
+        vi.mocked(deviceRedisFromEnv).mockReturnValue(null);
+
+        for (const response of [
+            await send("PUT", { body: JSON.stringify(registration) }),
+            await send("DELETE"),
+        ]) {
+            expect(response.status).toBe(503);
+            expect(response.headers.get("Cache-Control")).toBe("no-store");
+            expect(apiErrorBodySchema.parse(await response.json()).error.code).toBe(
+                "service_unavailable",
+            );
+        }
+    });
+
+    it("answers 405 for another method, naming PUT and DELETE", async () => {
+        const response = await call(deviceHandlers.ANY, path, "GET");
+
+        expect(response.status).toBe(405);
+        expect(response.headers.get("Allow")).toBe("PUT, DELETE");
+    });
+
+    it("answers 429 past 30 calls a minute per IP", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const ip = "203.0.113.31";
+        for (let calls = 0; calls < 30; calls += 1) {
+            expect((await send("DELETE", { ip })).status).toBe(204);
+        }
+
+        const response = await send("DELETE", { ip });
+
+        expect(response.status).toBe(429);
+        expect(response.headers.get("Retry-After")).not.toBeNull();
+    });
+
+    it("refuses a call without the app's headers", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const response = await deviceHandlers.PUT({
+            request: new Request(`http://localhost${path}`, {
+                method: "PUT",
+                body: JSON.stringify(registration),
+            }),
+            params: { deviceToken: token },
+        });
+
+        expect(response.status).toBe(401);
+        expect(redis.keys()).toEqual([]);
     });
 });
 

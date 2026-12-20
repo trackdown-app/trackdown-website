@@ -109,6 +109,20 @@ In Production, set `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
 for enforcement. Explicitly enabled enforcement never silently turns off when
 credentials are missing: required clients continue to fail closed.
 
+### Push notifications
+
+The push device store and the APNs client ([push.md](push.md)) are Production only too, like App Attest. Every variable is Sensitive and set in Production alone (`vercel env add <name> production`):
+
+| Variable | Value |
+| --- | --- |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | The Redis database App Attest uses; the devices live in it too. |
+| `APNS_KEY_ID` | The APNs auth key's ID, from the Apple Developer account. |
+| `APNS_TEAM_ID` | The Apple Developer team ID. |
+| `APNS_BUNDLE_ID` | `nl.trackdown.Trackdown`, the `apns-topic`. |
+| `APNS_PRIVATE_KEY` | The `.p8` file's contents, PEM; its line breaks may be written as `\n`. |
+
+In Preview, leave them unset: without Redis, `PUT` and `DELETE /api/v1/devices/{deviceToken}` answer `503 service_unavailable`, which the app treats as "try again later", and `apnsClientFromEnv()` is `null`. Nothing sends a push yet; the APNs variables are read once sending lands (issue #121).
+
 ## A manual deploy
 
 With the Vercel CLI (`bunx vercel`), logged in as the owner of the scope (`bunx vercel login`):

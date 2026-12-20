@@ -62,6 +62,7 @@ export function PrivacyPage() {
             <LegalSection id="privacy-server" title={m["privacy.serverTitle"]()}>
                 <p>{m["privacy.serverBody"]()}</p>
                 <p>{m["privacy.attestBody"]()}</p>
+                <p>{m["privacy.pushBody"]()}</p>
             </LegalSection>
             <LegalSection id="privacy-others" title={m["privacy.othersTitle"]()}>
                 <p>{m["privacy.othersBody"]()}</p>

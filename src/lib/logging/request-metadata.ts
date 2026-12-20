@@ -30,6 +30,9 @@ export function requestAttributes(request: Request): TelemetryAttributes {
         route = `/api/v1/{network}/${api[2]}${tail == null ? "" : tail === "today" ? "/today" : "/{number}"}${api[4] == null ? "" : `/${api[4]}`}`;
     } else if (page != null && pageNetwork.success) {
         route = `/{network}${page[2] == null ? "" : "/archief"}${page[3] == null ? "" : "/{number}"}`;
+    } else if (/^\/api\/v1\/devices\/[^/]+$/.test(path)) {
+        // The token is never kept: it addresses one device.
+        route = "/api/v1/devices/{deviceToken}";
     } else if (path.startsWith("/_serverFn/")) {
         route = "/_serverFn/{id}";
     }

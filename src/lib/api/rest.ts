@@ -95,6 +95,14 @@ export function jsonResponse(
     });
 }
 
+/** `204 No Content`: done, nothing to answer, never kept. */
+export function noContentResponse(): Response {
+    return new Response(null, {
+        status: 204,
+        headers: { ...cacheHeaders("none"), "X-Robots-Tag": "noindex" },
+    });
+}
+
 /** `error` in the API's error format, with its status. */
 export function errorResponse(error: ApiError): Response {
     trace.getActiveSpan()?.setAttributes(errorAttributes(error));
@@ -117,8 +125,60 @@ export function restGet<S extends z.ZodType, O>(
 ): RestHandler {
     return ({ request, params }) => {
         const query = Object.fromEntries(new URL(request.url).searchParams);
-        return answer(input, { ...query, ...params }, run, cache);
+        return answer(input, { ...query, ...params }, run, (output) =>
+            jsonResponse(
+                output,
+                200,
+                typeof cache === "function" ? cache(output) : cache,
+            ),
+        );
     };
+}
+
+/**
+ * The request's JSON body as an object, or the `invalid_input` answer for an
+ * oversized body or one that is not a JSON object.
+ */
+async function jsonObjectBody(
+    request: Request,
+): Promise<{ ok: true; body: object } | { ok: false; response: Response }> {
+    const raw = await readBoundedBody(request, maxRestPostBytes);
+    if (!raw.ok) {
+        return {
+            ok: false,
+            response: errorResponse(
+                new ApiError(
+                    "invalid_input",
+                    raw.reason === "too_large"
+                        ? "the request body is too large"
+                        : "the request body could not be read",
+                ),
+            ),
+        };
+    }
+    let body: unknown;
+    try {
+        body = JSON.parse(new TextDecoder().decode(raw.bytes));
+    } catch {
+        return {
+            ok: false,
+            response: errorResponse(
+                new ApiError("invalid_input", "the request body is not JSON"),
+            ),
+        };
+    }
+    if (typeof body !== "object" || body == null || Array.isArray(body)) {
+        return {
+            ok: false,
+            response: errorResponse(
+                new ApiError(
+                    "invalid_input",
+                    "the request body is not a JSON object",
+                ),
+            ),
+        };
+    }
+    return { ok: true, body };
 }
 
 /**
@@ -132,43 +192,53 @@ export function restPost<S extends z.ZodType, O>(
     run: (input: z.output<S>) => Promise<O>,
 ): RestHandler {
     return async ({ request, params }) => {
-        const raw = await readBoundedBody(request, maxRestPostBytes);
-        if (!raw.ok) {
-            return errorResponse(
-                new ApiError(
-                    "invalid_input",
-                    raw.reason === "too_large"
-                        ? "the request body is too large"
-                        : "the request body could not be read",
-                ),
-            );
+        const read = await jsonObjectBody(request);
+        if (!read.ok) {
+            return read.response;
         }
-        let body: unknown;
-        try {
-            body = JSON.parse(new TextDecoder().decode(raw.bytes));
-        } catch {
-            return errorResponse(
-                new ApiError("invalid_input", "the request body is not JSON"),
-            );
-        }
-        if (typeof body !== "object" || body == null || Array.isArray(body)) {
-            return errorResponse(
-                new ApiError(
-                    "invalid_input",
-                    "the request body is not a JSON object",
-                ),
-            );
-        }
-        return answer(input, { ...body, ...params }, run);
+        return answer(input, { ...read.body, ...params }, run, (output) =>
+            jsonResponse(output),
+        );
     };
 }
 
-/** `fields` checked against `input`, then `run`'s answer, as `restGet` describes. */
+/**
+ * A `PUT` handler for one operation: reads the input as `restPost` does and
+ * answers `204 No Content` once `run` is done, never kept.
+ */
+export function restPut<S extends z.ZodType>(
+    input: S,
+    run: (input: z.output<S>) => Promise<void>,
+): RestHandler {
+    return async ({ request, params }) => {
+        const read = await jsonObjectBody(request);
+        if (!read.ok) {
+            return read.response;
+        }
+        return answer(input, { ...read.body, ...params }, run, () =>
+            noContentResponse(),
+        );
+    };
+}
+
+/**
+ * A `DELETE` handler for one operation: reads the input from the path
+ * parameters only and answers `204 No Content` once `run` is done.
+ */
+export function restDelete<S extends z.ZodType>(
+    input: S,
+    run: (input: z.output<S>) => Promise<void>,
+): RestHandler {
+    return ({ params }) =>
+        answer(input, { ...params }, run, () => noContentResponse());
+}
+
+/** `fields` checked against `input`, then `run`'s answer through `respond`, as `restGet` describes. */
 async function answer<S extends z.ZodType, O>(
     input: S,
     fields: Record<string, unknown>,
     run: (input: z.output<S>) => Promise<O>,
-    cache: RestCache | ((output: O) => RestCache) = "none",
+    respond: (output: O) => Response,
 ): Promise<Response> {
     const parsed = input.safeParse(fields);
     if (!parsed.success) {
@@ -188,11 +258,7 @@ async function answer<S extends z.ZodType, O>(
     // from the service. The helper reads no other fields from the output.
     trace.getActiveSpan()?.setAttributes(operationAttributes(output));
     annotateRequest(operationAttributes(output));
-    return jsonResponse(
-        output,
-        200,
-        typeof cache === "function" ? cache(output) : cache,
-    );
+    return respond(output);
 }
 
 /**
@@ -287,6 +353,11 @@ export function guarded(
     };
 }
 
+/** The methods a REST route may have handlers for, besides `ANY`. */
+const restMethods = ["GET", "POST", "PUT", "DELETE"] as const;
+
+type RestMethod = (typeof restMethods)[number];
+
 /** The 405 answer of a route whose methods are `allow`. */
 function methodNotAllowed(allow: string): RestHandler {
     return ({ request }) => {
@@ -316,21 +387,27 @@ export function restHandlers(
     accessOrOptions?: RestAccess | GuardOptions,
 ): { POST: RestHandler; ANY: RestHandler };
 export function restHandlers(
-    handlers: { GET?: RestHandler; POST?: RestHandler },
+    handlers: { PUT: RestHandler; DELETE: RestHandler },
+    accessOrOptions?: RestAccess | GuardOptions,
+): { PUT: RestHandler; DELETE: RestHandler; ANY: RestHandler };
+export function restHandlers(
+    handlers: Partial<Record<RestMethod, RestHandler>>,
     accessOrOptions: RestAccess | GuardOptions = "client",
-): { GET?: RestHandler; POST?: RestHandler; ANY: RestHandler } {
+): Partial<Record<RestMethod, RestHandler>> & { ANY: RestHandler } {
     const allow = Object.keys(handlers).join(", ");
     const access =
         typeof accessOrOptions === "string"
             ? accessOrOptions
             : (accessOrOptions.access ?? "client");
+    const guardedHandlers: Partial<Record<RestMethod, RestHandler>> = {};
+    for (const method of restMethods) {
+        const handler = handlers[method];
+        if (handler != null) {
+            guardedHandlers[method] = guarded(handler, accessOrOptions);
+        }
+    }
     return {
-        ...(handlers.GET == null
-            ? {}
-            : { GET: guarded(handlers.GET, accessOrOptions) }),
-        ...(handlers.POST == null
-            ? {}
-            : { POST: guarded(handlers.POST, accessOrOptions) }),
+        ...guardedHandlers,
         ANY: guarded(methodNotAllowed(allow), access),
     };
 }

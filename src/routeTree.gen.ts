@@ -27,6 +27,7 @@ import { Route as ApiV1MetaRouteImport } from './routes/api/v1/meta'
 import { Route as ApiV1OpenapiDotjsonRouteImport } from './routes/api/v1/openapi[.]json'
 import { Route as ApiV1NetworkStationsRouteImport } from './routes/api/v1/$network/stations'
 import { Route as ApiV1AttestChallengeRouteImport } from './routes/api/v1/attest/challenge'
+import { Route as ApiV1DevicesDeviceTokenRouteImport } from './routes/api/v1/devices/$deviceToken'
 import { Route as ApiV1NetworkPuzzlesIndexRouteImport } from './routes/api/v1/$network/puzzles/index'
 import { Route as ApiV1NetworkPuzzlesTodayRouteImport } from './routes/api/v1/$network/puzzles/today'
 import { Route as ApiV1NetworkPuzzlesNumberGuessesRouteImport } from './routes/api/v1/$network/puzzles/$number/guesses'
@@ -122,6 +123,11 @@ const ApiV1AttestChallengeRoute = ApiV1AttestChallengeRouteImport.update({
   path: '/challenge',
   getParentRoute: () => ApiV1AttestRoute,
 } as any)
+const ApiV1DevicesDeviceTokenRoute = ApiV1DevicesDeviceTokenRouteImport.update({
+  id: '/api/v1/devices/$deviceToken',
+  path: '/api/v1/devices/$deviceToken',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1NetworkPuzzlesIndexRoute =
   ApiV1NetworkPuzzlesIndexRouteImport.update({
     id: '/api/v1/$network/puzzles/',
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/$network/archief/': typeof NetworkArchiefIndexRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
+  '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles/': typeof ApiV1NetworkPuzzlesIndexRoute
   '/api/v1/$network/puzzles/$number/guesses': typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/$network/archief': typeof NetworkArchiefIndexRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
+  '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles': typeof ApiV1NetworkPuzzlesIndexRoute
   '/api/v1/$network/puzzles/$number/guesses': typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/$network/archief/': typeof NetworkArchiefIndexRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
+  '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles/': typeof ApiV1NetworkPuzzlesIndexRoute
   '/api/v1/$network/puzzles/$number/guesses': typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/$network/archief/'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
+    | '/api/v1/devices/$deviceToken'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles/'
     | '/api/v1/$network/puzzles/$number/guesses'
@@ -263,6 +273,7 @@ export interface FileRouteTypes {
     | '/$network/archief'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
+    | '/api/v1/devices/$deviceToken'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles'
     | '/api/v1/$network/puzzles/$number/guesses'
@@ -287,6 +298,7 @@ export interface FileRouteTypes {
     | '/$network/archief/'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
+    | '/api/v1/devices/$deviceToken'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles/'
     | '/api/v1/$network/puzzles/$number/guesses'
@@ -308,6 +320,7 @@ export interface RootRouteChildren {
   ApiV1MetaRoute: typeof ApiV1MetaRoute
   ApiV1OpenapiDotjsonRoute: typeof ApiV1OpenapiDotjsonRoute
   ApiV1NetworkStationsRoute: typeof ApiV1NetworkStationsRoute
+  ApiV1DevicesDeviceTokenRoute: typeof ApiV1DevicesDeviceTokenRoute
   ApiV1NetworkPuzzlesTodayRoute: typeof ApiV1NetworkPuzzlesTodayRoute
   ApiV1NetworkPuzzlesIndexRoute: typeof ApiV1NetworkPuzzlesIndexRoute
   ApiV1NetworkPuzzlesNumberGuessesRoute: typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -442,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1AttestChallengeRouteImport
       parentRoute: typeof ApiV1AttestRoute
     }
+    '/api/v1/devices/$deviceToken': {
+      id: '/api/v1/devices/$deviceToken'
+      path: '/api/v1/devices/$deviceToken'
+      fullPath: '/api/v1/devices/$deviceToken'
+      preLoaderRoute: typeof ApiV1DevicesDeviceTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$network/puzzles/': {
       id: '/api/v1/$network/puzzles/'
       path: '/api/v1/$network/puzzles'
@@ -516,6 +536,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1MetaRoute: ApiV1MetaRoute,
   ApiV1OpenapiDotjsonRoute: ApiV1OpenapiDotjsonRoute,
   ApiV1NetworkStationsRoute: ApiV1NetworkStationsRoute,
+  ApiV1DevicesDeviceTokenRoute: ApiV1DevicesDeviceTokenRoute,
   ApiV1NetworkPuzzlesTodayRoute: ApiV1NetworkPuzzlesTodayRoute,
   ApiV1NetworkPuzzlesIndexRoute: ApiV1NetworkPuzzlesIndexRoute,
   ApiV1NetworkPuzzlesNumberGuessesRoute: ApiV1NetworkPuzzlesNumberGuessesRoute,

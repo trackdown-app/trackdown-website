@@ -432,6 +432,94 @@
         }
       }
     },
+    "/api/v1/devices/{deviceToken}": {
+      "put": {
+        "operationId": "registerDevice",
+        "summary": "Register or refresh an APNs device token with its topics and time zone",
+        "parameters": [
+          {
+            "name": "deviceToken",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-fA-F]{2}){32,100}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRegistration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done. No body, never kept."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeDevice",
+        "summary": "Forget an APNs device token; also for a token never registered",
+        "parameters": [
+          {
+            "name": "deviceToken",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-fA-F]{2}){32,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. No body, never kept."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/api/v1/openapi.json": {
       "get": {
         "operationId": "getOpenApiDocument",
@@ -493,7 +581,8 @@
           "not_found",
           "method_not_allowed",
           "rate_limited",
-          "internal_error"
+          "internal_error",
+          "service_unavailable"
         ]
       },
       "ArchivedPuzzle": {
@@ -592,6 +681,69 @@
           "kind",
           "station",
           "minutes"
+        ]
+      },
+      "DeviceRegistration": {
+        "type": "object",
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "production",
+              "development"
+            ]
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "nl",
+              "en",
+              "de",
+              "fr"
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]*$"
+          },
+          "network": {
+            "type": "string",
+            "enum": [
+              "nl",
+              "gb",
+              "lu",
+              "ret",
+              "be"
+            ]
+          },
+          "topics": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "news",
+                "new-networks",
+                "upcoming:nl",
+                "upcoming:gb",
+                "upcoming:lu",
+                "upcoming:ret",
+                "upcoming:be",
+                "upcoming:de",
+                "upcoming:ch",
+                "upcoming:jp"
+              ]
+            }
+          }
+        },
+        "required": [
+          "environment",
+          "locale",
+          "timeZone",
+          "network",
+          "topics"
         ]
       },
       "EarlierTrip": {
@@ -1151,7 +1303,7 @@
         }
       },
       "TooManyRequests": {
-        "description": "`rate_limited`: past the rate limit of a guess and the reveal; `Retry-After` says in how many seconds to call again.",
+        "description": "`rate_limited`: past the operation's rate limit per IP; `Retry-After` says in how many seconds to call again.",
         "headers": {
           "Retry-After": {
             "description": "Seconds until the IP may call again.",
@@ -1172,6 +1324,16 @@
       },
       "InternalServerError": {
         "description": "`internal_error`: something went wrong on the server.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "`service_unavailable`: push registration is not available on this deployment, or its store did not answer; try again later.",
         "content": {
           "application/json": {
             "schema": {

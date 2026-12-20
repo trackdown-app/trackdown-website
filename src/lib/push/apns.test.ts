@@ -1,0 +1,384 @@
+import { generateKeyPairSync, verify } from "node:crypto";
+import { createServer } from "node:http2";
+import type {
+    Http2Server,
+    IncomingHttpHeaders,
+    ServerHttp2Stream,
+} from "node:http2";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    ApnsClient,
+    apnsConfigFromEnv,
+    maxPayloadBytes,
+    providerTokenTtlMs,
+} from "@/lib/push/apns";
+import type { ApnsClientOptions, ApnsNotification } from "@/lib/push/apns";
+
+const { privateKey, publicKey } = generateKeyPairSync("ec", {
+    namedCurve: "prime256v1",
+});
+const config = {
+    keyId: "KEY1234567",
+    teamId: "TEAM123456",
+    bundleId: "nl.trackdown.Trackdown",
+    privateKey,
+};
+const token = "ab".repeat(32);
+
+type Received = { headers: IncomingHttpHeaders; body: string };
+type Reply = (stream: ServerHttp2Stream, received: Received) => void;
+
+/** A fake APNs: an unencrypted HTTP/2 server that answers with `reply`. */
+type FakeApns = {
+    origin: string;
+    received: Array<Received>;
+    sessions: () => number;
+    server: Http2Server;
+};
+
+const servers: Array<Http2Server> = [];
+const clients: Array<ApnsClient> = [];
+
+async function fakeApns(reply: Reply = ok): Promise<FakeApns> {
+    const server = createServer();
+    const received: Array<Received> = [];
+    let sessions = 0;
+    server.on("session", () => {
+        sessions += 1;
+    });
+    server.on(
+        "stream",
+        (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
+            let body = "";
+            stream.setEncoding("utf8");
+            stream.on("data", (chunk: string) => {
+                body += chunk;
+            });
+            stream.on("end", () => {
+                const entry = { headers, body };
+                received.push(entry);
+                reply(stream, entry);
+            });
+        },
+    );
+    await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    servers.push(server);
+    const address = server.address();
+    const port = typeof address === "object" && address != null ? address.port : 0;
+    return {
+        origin: `http://127.0.0.1:${port}`,
+        received,
+        sessions: () => sessions,
+        server,
+    };
+}
+
+function ok(stream: ServerHttp2Stream): void {
+    stream.respond({ ":status": 200, "apns-id": "id-1" });
+    stream.end();
+}
+
+function refuse(status: number, body: object): Reply {
+    return (stream) => {
+        stream.respond({ ":status": status, "content-type": "application/json" });
+        stream.end(JSON.stringify(body));
+    };
+}
+
+function client(
+    options: Partial<ApnsClientOptions> & { origin: string },
+): ApnsClient {
+    const { origin, ...rest } = options;
+    const created = new ApnsClient({
+        config,
+        origins: { production: origin, development: origin },
+        onInvalidToken: () => Promise.resolve(),
+        ...rest,
+    });
+    clients.push(created);
+    return created;
+}
+
+function notification(overrides: Partial<ApnsNotification> = {}): ApnsNotification {
+    return {
+        deviceToken: token,
+        environment: "production",
+        payload: { aps: { alert: { title: "Trackdown", body: "Puzzle 142" } } },
+        ...overrides,
+    };
+}
+
+/** The JWT's parts, checked against the key's public half. */
+function readJwt(authorization: string | string[] | undefined) {
+    expect(typeof authorization).toBe("string");
+    const jwt = String(authorization).replace(/^bearer /, "");
+    const [header = "", claims = "", signature = ""] = jwt.split(".");
+    const valid = verify(
+        "sha256",
+        Buffer.from(`${header}.${claims}`),
+        { key: publicKey, dsaEncoding: "ieee-p1363" },
+        Buffer.from(signature, "base64url"),
+    );
+    return {
+        jwt,
+        valid,
+        header: decodeJwtPart(header),
+        claims: decodeJwtPart(claims),
+    };
+}
+
+function decodeJwtPart(part: string): unknown {
+    return JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+}
+
+beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+    for (const created of clients.splice(0)) {
+        created.close();
+    }
+    await Promise.all(
+        servers.splice(0).map(
+            (server) =>
+                new Promise<void>((resolve) => {
+                    server.close(() => resolve());
+                }),
+        ),
+    );
+});
+
+describe("ApnsClient", () => {
+    it("POSTs the payload for the device with a signed ES256 provider token", async () => {
+        const apns = await fakeApns();
+        const now = 1_766_000_000_000;
+
+        const result = await client({ origin: apns.origin, now: () => now }).send(
+            notification({ collapseId: "puzzle-142" }),
+        );
+
+        expect(result).toEqual({ outcome: "sent", apnsId: "id-1" });
+        const [request] = apns.received;
+        expect(request?.headers).toMatchObject({
+            ":method": "POST",
+            ":path": `/3/device/${token}`,
+            "apns-topic": "nl.trackdown.Trackdown",
+            "apns-push-type": "alert",
+            "apns-priority": "10",
+            "apns-collapse-id": "puzzle-142",
+        });
+        expect(JSON.parse(request?.body ?? "")).toEqual(notification().payload);
+        const jwt = readJwt(request?.headers.authorization);
+        expect(jwt.valid).toBe(true);
+        expect(jwt.header).toEqual({ alg: "ES256", kid: "KEY1234567" });
+        expect(jwt.claims).toEqual({ iss: "TEAM123456", iat: now / 1000 });
+    });
+
+    it("keeps one provider token for about 50 minutes, then signs a new one", async () => {
+        const apns = await fakeApns();
+        let now = 1_766_000_000_000;
+        const apnsClient = client({ origin: apns.origin, now: () => now });
+
+        await apnsClient.send(notification());
+        now += providerTokenTtlMs - 1000;
+        await apnsClient.send(notification());
+        now += 2000;
+        await apnsClient.send(notification());
+
+        const [first, second, third] = apns.received.map(
+            (request) => readJwt(request.headers.authorization).jwt,
+        );
+        expect(second).toBe(first);
+        expect(third).not.toBe(first);
+    });
+
+    it("opens one HTTP/2 session per APNs environment and reuses it", async () => {
+        const production = await fakeApns();
+        const development = await fakeApns();
+        const apnsClient = client({
+            origin: production.origin,
+            origins: {
+                production: production.origin,
+                development: development.origin,
+            },
+        });
+
+        await apnsClient.sendAll([notification(), notification(), notification()]);
+        await apnsClient.send(notification({ environment: "development" }));
+        await apnsClient.send(notification());
+
+        expect(production.sessions()).toBe(1);
+        expect(production.received).toHaveLength(4);
+        expect(development.sessions()).toBe(1);
+        expect(development.received).toHaveLength(1);
+    });
+
+    it("keeps at most `concurrency` requests in flight", async () => {
+        let inFlight = 0;
+        let most = 0;
+        const apns = await fakeApns((stream) => {
+            inFlight += 1;
+            most = Math.max(most, inFlight);
+            setTimeout(() => {
+                inFlight -= 1;
+                ok(stream);
+            }, 10);
+        });
+
+        const results = await client({
+            origin: apns.origin,
+            concurrency: 3,
+        }).sendAll(Array.from({ length: 10 }, () => notification()));
+
+        expect(results.every((result) => result.outcome === "sent")).toBe(true);
+        expect(apns.received).toHaveLength(10);
+        expect(most).toBe(3);
+    });
+
+    it("drops a token APNs answers 410 Unregistered, with APNs' time", async () => {
+        const apns = await fakeApns(
+            refuse(410, { reason: "Unregistered", timestamp: 1_765_000_000_000 }),
+        );
+        const onInvalidToken = vi.fn(() => Promise.resolve());
+
+        const result = await client({ origin: apns.origin, onInvalidToken }).send(
+            notification({ deviceToken: token.toUpperCase() }),
+        );
+
+        expect(result).toEqual({ outcome: "invalid-token", reason: "Unregistered" });
+        expect(onInvalidToken).toHaveBeenCalledWith(token, 1_765_000_000_000);
+    });
+
+    it("drops a token APNs answers 400 BadDeviceToken", async () => {
+        const apns = await fakeApns(refuse(400, { reason: "BadDeviceToken" }));
+        const onInvalidToken = vi.fn(() => Promise.resolve());
+
+        const result = await client({
+            origin: apns.origin,
+            onInvalidToken,
+            now: () => 42,
+        }).send(notification());
+
+        expect(result).toEqual({
+            outcome: "invalid-token",
+            reason: "BadDeviceToken",
+        });
+        expect(onInvalidToken).toHaveBeenCalledWith(token, 42);
+    });
+
+    it("keeps the token for any other refusal, and logs it", async () => {
+        const apns = await fakeApns(refuse(400, { reason: "BadTopic" }));
+        const onInvalidToken = vi.fn(() => Promise.resolve());
+
+        const result = await client({ origin: apns.origin, onInvalidToken }).send(
+            notification(),
+        );
+
+        expect(result).toEqual({
+            outcome: "failed",
+            status: 400,
+            reason: "BadTopic",
+        });
+        expect(onInvalidToken).not.toHaveBeenCalled();
+        expect(console.warn).toHaveBeenCalledWith("[push] APNs request failed", {
+            "http.response.status_code": 400,
+        });
+    });
+
+    it("signs a new provider token once when APNs says it expired", async () => {
+        let calls = 0;
+        const apns = await fakeApns((stream, received) => {
+            calls += 1;
+            if (calls === 1) {
+                refuse(403, { reason: "ExpiredProviderToken" })(stream, received);
+            } else {
+                ok(stream);
+            }
+        });
+        let now = 1_766_000_000_000;
+        const apnsClient = client({ origin: apns.origin, now: () => now });
+        apnsClient.providerToken();
+        now += 1000;
+
+        const result = await apnsClient.send(notification());
+
+        expect(result.outcome).toBe("sent");
+        const [first, second] = apns.received.map(
+            (request) => readJwt(request.headers.authorization).jwt,
+        );
+        expect(second).not.toBe(first);
+    });
+
+    it("refuses a payload over 4 KB without calling APNs", async () => {
+        const apns = await fakeApns();
+
+        const result = await client({ origin: apns.origin }).send(
+            notification({
+                payload: { aps: { alert: "x".repeat(maxPayloadBytes) } },
+            }),
+        );
+
+        expect(result).toEqual({
+            outcome: "failed",
+            status: null,
+            reason: "PayloadTooLarge",
+        });
+        expect(apns.received).toHaveLength(0);
+    });
+
+    it("answers a failure, never throws, when APNs cannot be reached", async () => {
+        const apns = await fakeApns();
+        await new Promise<void>((resolve) => {
+            apns.server.close(() => resolve());
+        });
+
+        const result = await client({ origin: apns.origin }).send(notification());
+
+        expect(result).toEqual({
+            outcome: "failed",
+            status: null,
+            reason: "ConnectionFailed",
+        });
+    });
+
+    it("gives up on a request APNs does not answer in time", async () => {
+        const apns = await fakeApns(() => {});
+
+        const result = await client({ origin: apns.origin, timeoutMs: 50 }).send(
+            notification(),
+        );
+
+        expect(result).toEqual({
+            outcome: "failed",
+            status: null,
+            reason: "Timeout",
+        });
+    });
+});
+
+describe("apnsConfigFromEnv", () => {
+    it("is null while a variable is unset, as on Preview", () => {
+        vi.stubEnv("APNS_KEY_ID", "KEY1234567");
+        vi.stubEnv("APNS_TEAM_ID", "TEAM123456");
+        vi.stubEnv("APNS_BUNDLE_ID", "nl.trackdown.Trackdown");
+        vi.stubEnv("APNS_PRIVATE_KEY", undefined);
+
+        expect(apnsConfigFromEnv()).toBeNull();
+    });
+
+    it("reads the .p8 key with its line breaks written as \\n", () => {
+        const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+        vi.stubEnv("APNS_KEY_ID", "KEY1234567");
+        vi.stubEnv("APNS_TEAM_ID", "TEAM123456");
+        vi.stubEnv("APNS_BUNDLE_ID", "nl.trackdown.Trackdown");
+        vi.stubEnv("APNS_PRIVATE_KEY", pem.trim().replaceAll("\n", "\\n"));
+
+        const read = apnsConfigFromEnv();
+
+        expect(read?.keyId).toBe("KEY1234567");
+        expect(read?.privateKey.asymmetricKeyType).toBe("ec");
+    });
+});
