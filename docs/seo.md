@@ -23,7 +23,7 @@ export const Route = createFileRoute("/hoe-te-spelen")({
 `seo()` returns:
 
 - **Title** (the document's whole title, such as "Archief · Trackdown") and the meta description.
-- **Canonical URL** on `https://trackdown.nl` in the page's language: `https://trackdown.nl/nl`, `https://trackdown.nl/en/nl`. It never carries the query string, and it points at that address whichever host serves the page (`siteOrigin`, `src/lib/site-origin.ts`).
+- **Canonical URL** on `https://www.trackdown.nl` in the page's language: `https://www.trackdown.nl/nl`, `https://www.trackdown.nl/en/nl`. It never carries the query string, and it points at that address whichever host serves the page (`siteOrigin`, `src/lib/site-origin.ts`). The site lives on the `www` host: the bare `https://trackdown.nl` answers every request with a permanent redirect (`308`) to `www`, set in the Vercel project's domain settings, not in code. A canonical URL on the bare domain would point at a redirect, which search engines read as a conflicting signal.
 - **Language alternates**: a `<link rel="alternate" hreflang>` for `nl`, `en`, `de`, `fr` and `x-default` (the Dutch page, the base locale's). Every language version lists the same five (`languageAlternates()`).
 - **Open Graph**: `og:site_name`, `og:type` `website`, `og:url`, `og:title`, `og:description`, `og:locale` (`nl_NL`, `en_GB`, `de_DE`, `fr_FR`) with the other languages as `og:locale:alternate`, and `og:image` with its alt text and size.
 - **Twitter**: a `summary_large_image` card with the same title, description and image.
@@ -68,7 +68,7 @@ The PNGs and the ICO are renders of `favicon.svg` (and of the share image's SVG)
 
 ### iOS universal links
 
-`public/.well-known/apple-app-site-association` associates `trackdown.nl` with
+`public/.well-known/apple-app-site-association` associates `www.trackdown.nl` with
 `CN495B7KTS.nl.trackdown.Trackdown` (the iOS app's Team ID and bundle identifier).
 It lists only the game and archive paths (`/{network}`, `/{network}/archief`,
 `/{network}/archief/*`) for the networks the iOS app plays (`nl`, `gb`, `lu`,
@@ -84,13 +84,19 @@ Nitro's exact route rule in `vite.config.ts` sets `Content-Type: application/jso
 for this extensionless static file on Node and Vercel. Static serving bypasses
 locale routing, so the HTTPS URL `/.well-known/apple-app-site-association` returns
 the file directly without a redirect. Keep the identifiers in sync with the iOS
-app's signing configuration and its `applinks:trackdown.nl` entitlement.
+app's signing configuration and its `applinks:www.trackdown.nl` entitlement.
+
+Only the `www` host can verify. The bare `trackdown.nl` redirects every request
+to `www`, this file included, and Apple does not follow redirects when it fetches
+it, so `applinks:trackdown.nl` never verifies and a link on the bare domain opens
+in Safari, not the app. Every link the site hands out, such as the share text's
+([share.md](share.md)), is therefore on `www`.
 
 After deploying to production, check the origin and Apple's CDN:
 
 ```sh
-curl -i https://trackdown.nl/.well-known/apple-app-site-association
-curl -i https://app-site-association.cdn-apple.com/a/v1/trackdown.nl
+curl -i https://www.trackdown.nl/.well-known/apple-app-site-association
+curl -i https://app-site-association.cdn-apple.com/a/v1/www.trackdown.nl
 ```
 
 Both must return HTTP 200 and the association JSON with the app identifier and
@@ -106,7 +112,17 @@ and [universal link debugging guide](https://developer.apple.com/documentation/t
 
 ### robots.txt
 
-`/robots.txt` (`src/routes/robots[.]txt.ts`) lets every crawler read the pages, keeps it out of the REST API (`/api/`), the server functions the pages call (`/_serverFn/`) and the cookie banner's form (`/consent`), and points to `https://trackdown.nl/sitemap.xml`.
+`/robots.txt` (`src/routes/robots[.]txt.ts`) lets every crawler read the pages, keeps it out of the REST API (`/api/`), the server functions the pages call (`/_serverFn/`) and the cookie banner's form (`/consent`), and points to `https://www.trackdown.nl/sitemap.xml`.
+
+After a change of `siteOrigin`, check the live files and resubmit the sitemap in Google Search Console, under the property for that origin:
+
+```sh
+curl -s https://www.trackdown.nl/robots.txt | grep Sitemap
+curl -s https://www.trackdown.nl/sitemap.xml | head
+curl -sI https://trackdown.nl/nl | grep -i -e '^HTTP' -e '^location'
+```
+
+The first two must name only `https://www.trackdown.nl` addresses; the last must answer `308` with `Location: https://www.trackdown.nl/nl`.
 
 `robots.txt` stops a crawler reading the API, not a search engine listing a URL it found elsewhere. Every API answer, errors included, therefore carries `X-Robots-Tag: noindex` (`jsonResponse` in `src/lib/api/rest.ts`, [api.md](api.md)).
 
