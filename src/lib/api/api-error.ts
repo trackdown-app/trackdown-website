@@ -13,6 +13,7 @@ export const apiErrorCodeSchema = z.enum([
     "method_not_allowed",
     "rate_limited",
     "internal_error",
+    "service_unavailable",
 ]);
 
 export type ApiErrorCode = z.infer<typeof apiErrorCodeSchema>;
@@ -26,6 +27,7 @@ export const apiErrorStatus: Record<ApiErrorCode, number> = {
     method_not_allowed: 405,
     rate_limited: 429,
     internal_error: 500,
+    service_unavailable: 503,
 };
 
 /** The body of every error answer: `{ error: { code, message } }`. */

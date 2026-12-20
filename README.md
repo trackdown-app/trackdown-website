@@ -36,6 +36,7 @@ The site runs on http://localhost:3000.
 - [Data loading](docs/data-loading.md)
 - [Game data](docs/data.md)
 - [API](docs/api.md)
+- [Push notifications](docs/push.md)
 - [Internationalisation](docs/i18n.md)
 - [Design system](docs/design-system.md)
 - [Site shell](docs/site-shell.md)
