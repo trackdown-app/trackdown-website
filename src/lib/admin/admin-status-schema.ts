@@ -9,8 +9,14 @@ export type AdminStatus =
     | { state: "signed-out" }
     | { state: "signed-in"; login: string; dev: boolean };
 
-/** Why the last sign-in did not work, from `/admin?error=…`. */
-export const signInErrorSchema = z.enum(["denied", "failed", "unavailable"]);
+/** Why the last sign-in or sign-out did not work, from `/admin?error=…`. */
+export const signInErrorSchema = z.enum([
+    "denied",
+    "failed",
+    "unavailable",
+    "server",
+    "signout",
+]);
 
 export type SignInErrorCode = z.infer<typeof signInErrorSchema>;
 

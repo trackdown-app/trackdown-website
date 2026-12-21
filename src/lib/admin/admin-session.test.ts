@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { adminGithubIds } from "@/lib/admin/admin-config";
 import {
     createSession,
     readOauthCookie,
@@ -59,6 +60,23 @@ describe("admin sessions", () => {
         expect(value).toBe(
             `trackdown-admin=${"a".repeat(43)}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax`,
         );
+    });
+
+    it("drops them locally with VERCEL_ENV=development from vercel env pull", () => {
+        vi.stubEnv("VERCEL_ENV", "development");
+        const value = sessionCookie(
+            new Request("http://localhost:3000/admin"),
+            "a".repeat(43),
+        );
+        expect(value).toMatch(/^trackdown-admin=.*; HttpOnly; SameSite=Lax$/);
+    });
+
+    it("leaves an allowlist ID out when Number() would round it to another", () => {
+        vi.stubEnv(
+            "TRACKDOWN_ADMIN_GITHUB_IDS",
+            "42, 9007199254740991, 9007199254740993, 12345678901234567, x",
+        );
+        expect([...adminGithubIds()]).toEqual([42, 9007199254740991]);
     });
 
     it("stores the session under session:{id} with a seven-day TTL", async () => {

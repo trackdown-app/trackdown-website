@@ -37,13 +37,17 @@ export function randomId(): string {
 }
 
 /**
- * Whether cookies get `Secure` and the `__Host-` prefix: always on Vercel,
- * and locally over https. A local development server over plain http gets
- * neither, because Safari refuses a `Secure` cookie from http://localhost.
+ * Whether cookies get `Secure` and the `__Host-` prefix: always on a Vercel
+ * Production or Preview deployment, and locally over https. A local
+ * development server over plain http gets neither, because Safari refuses a
+ * `Secure` cookie from http://localhost. That holds with
+ * `VERCEL_ENV=development` too, which `vercel env pull` writes locally.
  */
 function secureCookies(request: Request): boolean {
+    const environment = process.env["VERCEL_ENV"];
     return (
-        process.env["VERCEL_ENV"] != null ||
+        environment === "production" ||
+        environment === "preview" ||
         new URL(request.url).protocol === "https:"
     );
 }

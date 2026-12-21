@@ -201,6 +201,29 @@ describe("admin sign-in", () => {
         expect(response.headers.get("Location")).toBe("/admin?error=failed");
     });
 
+    it("answers a session store failure as a server problem, not a GitHub one", async () => {
+        stubGithub(42);
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.spyOn(store, "set").mockRejectedValueOnce(new Error("Redis is down"));
+        const { state, cookie } = await startSignIn(store);
+        const response = await adminCallback(callback(state, cookie), { store });
+        expect(response.headers.get("Location")).toBe("/admin?error=server");
+        expect(cookies(response)).toEqual(["__Host-trackdown-admin-oauth="]);
+        expect(error).toHaveBeenCalledWith("[admin] Admin request failed", {});
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("starts a Production sign-in on the site's own host", async () => {
+        const response = await adminLogin(
+            fresh("https://trackdown-website.vercel.app/admin/login"),
+            { store },
+        );
+        expect(response.status).toBe(303);
+        expect(response.headers.get("Location")).toBe(`${site}/admin/login`);
+        expect(response.headers.getSetCookie()).toEqual([]);
+    });
+
     it("is off without a session store", async () => {
         const response = await adminLogin(fresh(`${site}/admin/login`), {
             store: null,
@@ -283,6 +306,23 @@ describe("admin sign-out", () => {
         );
         const after = fresh(`${site}/admin`, { headers: { Cookie: cookie } });
         expect(await sessionUser(store, after)).toBeNull();
+    });
+
+    it("keeps the cookie and says so when the store cannot delete the session", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const store = new MemorySessionStore();
+        const cookie = await signedIn(store);
+        vi.spyOn(store, "delete").mockRejectedValueOnce(new Error("Redis is down"));
+        const response = await adminLogout(
+            fresh(`${site}/admin/logout`, {
+                method: "POST",
+                headers: { Cookie: cookie, "Sec-Fetch-Site": "same-origin" },
+            }),
+            { store },
+        );
+        expect(response.status).toBe(303);
+        expect(response.headers.get("Location")).toBe("/admin?error=signout");
+        expect(response.headers.getSetCookie()).toEqual([]);
     });
 
     it("refuses a sign-out posted from another site", async () => {

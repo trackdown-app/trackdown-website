@@ -12,7 +12,17 @@ const errorText: Record<SignInErrorCode, string> = {
     denied: "That GitHub account is not allowed into the admin area.",
     failed: "Signing in with GitHub did not work. Try again.",
     unavailable: "GitHub sign-in is not configured on this deployment.",
+    server: "Signing in did not finish because of a server problem. Try again.",
+    signout: "Signing out did not finish because of a server problem. Try again.",
 };
+
+/**
+ * Whether to show `error`: a sign-out error only to a signed-in admin, who
+ * is still signed in because of it; a sign-in error only to anyone else.
+ */
+function showError(error: SignInErrorCode, status: AdminStatus): boolean {
+    return (error === "signout") === (status.state === "signed-in");
+}
 
 /**
  * The admin area's page (docs/admin.md). The design draws no board for it,
@@ -28,7 +38,7 @@ export function AdminPage({ status, error }: AdminPageProps) {
                 <h1 className="font-condensed text-[clamp(44px,7vw,72px)] leading-[0.95] font-extrabold tracking-[-0.01em]">
                     Admin
                 </h1>
-                {error != null && status.state !== "signed-in" && (
+                {error != null && showError(error, status) && (
                     <p role="alert" className="text-destructive">
                         {errorText[error]}
                     </p>

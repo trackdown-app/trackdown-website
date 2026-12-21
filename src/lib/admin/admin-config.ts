@@ -35,15 +35,16 @@ export function githubOAuthConfig(): {
  * The GitHub user IDs that may sign in: `TRACKDOWN_ADMIN_GITHUB_IDS`,
  * comma-separated. IDs, not logins, because a login can be renamed and then
  * taken by someone else. Anything that is not a positive whole number is
- * left out.
+ * left out, and so is one past `Number.MAX_SAFE_INTEGER`, which `Number()`
+ * would round to a neighbouring ID: another account's.
  */
 export function adminGithubIds(): ReadonlySet<number> {
     const ids = new Set<number>();
     for (const part of (variable("TRACKDOWN_ADMIN_GITHUB_IDS") ?? "").split(",")) {
         const trimmed = part.trim();
-        if (/^[1-9][0-9]{0,15}$/.test(trimmed)) {
-            ids.add(Number(trimmed));
-        }
+        if (!/^[1-9][0-9]*$/.test(trimmed)) continue;
+        const id = Number(trimmed);
+        if (Number.isSafeInteger(id)) ids.add(id);
     }
     return ids;
 }

@@ -6,7 +6,11 @@ import { defaultAdminDeps } from "@/lib/admin/admin-sign-in";
 import type { AdminDeps } from "@/lib/admin/admin-sign-in";
 import { ApiError } from "@/lib/api/api-error";
 import { RateLimit } from "@/lib/api/rate-limit";
-import { crossOriginError, firstRateLimitRefusal } from "@/lib/api/request-guard";
+import {
+    clientIp,
+    crossOriginError,
+    firstRateLimitRefusal,
+} from "@/lib/api/request-guard";
 import { errorResponse, jsonResponse } from "@/lib/api/rest";
 import type { RestContext } from "@/lib/api/rest";
 import { createLogger } from "@/lib/logging/logger";
@@ -17,6 +21,9 @@ import { createLogger } from "@/lib/logging/logger";
 
 /** 120 calls a minute per IP. */
 export const adminApiRateLimit = new RateLimit({ limit: 120, windowMs: 60_000 });
+
+/** One logged refusal a minute per IP. */
+const adminRefusalLogLimit = new RateLimit({ limit: 1, windowMs: 60_000 });
 
 /** What an admin operation gets: the request, its path parameters and who sent it. */
 export type AdminApiContext = RestContext & { admin: AdminPrincipal };
@@ -62,9 +69,13 @@ export function adminGuarded(
             );
         }
         if (admin == null) {
-            log.warn("Admin request refused", {
-                "trackdown.refusal_reason": "admin_unauthenticated",
-            });
+            // Logged once a minute per IP, so a scanner shows up without
+            // flooding the logs.
+            if (adminRefusalLogLimit.hit(clientIp(context.request)).allowed) {
+                log.warn("Admin request refused", {
+                    "trackdown.refusal_reason": "admin_unauthenticated",
+                });
+            }
             const response = errorResponse(
                 new ApiError(
                     "unknown_client",

@@ -89,6 +89,18 @@ export function callbackUrl(request: Request): string {
 }
 
 /**
+ * Whether `request` reached a Production host other than the site's own,
+ * such as the deployment's `*.vercel.app` address. Compares hosts, not
+ * origins, so an internal http request URL still counts as the site's.
+ */
+function otherProductionHost(request: Request): boolean {
+    return (
+        process.env["VERCEL_ENV"] === "production" &&
+        new URL(request.url).host !== new URL(siteOrigin).host
+    );
+}
+
+/**
  * `GET /admin/login`: sends the browser to GitHub with a fresh state and
  * PKCE challenge, whose state and verifier wait in a ten-minute cookie. The
  * local development sign-in, when on, signs in straight away instead.
@@ -102,6 +114,11 @@ export async function adminLogin(
     const store = deps.store;
     // Off (Preview): the admin page says so.
     if (store == null) return redirect(adminPage());
+    // GitHub sends the browser back to the site's own host, which never sees
+    // a `__Host-` cookie set on another: sign-in starts there instead.
+    if (otherProductionHost(request)) {
+        return redirect(`${siteOrigin}/admin/login`);
+    }
     if (devLoginAllowed()) {
         const id = await createSession(store, {
             githubId: 0,
@@ -159,19 +176,29 @@ export async function adminCallback(
         return redirect(adminPage("failed"), [cleared]);
     }
 
+    let user: { id: number; login: string };
     try {
-        const user = await githubUserFromCode(
+        user = await githubUserFromCode(
             config,
             callbackUrl(request),
             code,
             saved.codeVerifier,
         );
-        if (!adminGithubIds().has(user.id)) {
-            log.warn("Admin sign-in refused", {
-                "trackdown.refusal_reason": "admin_not_allowed",
-            });
-            return redirect(adminPage("denied"), [cleared]);
-        }
+    } catch {
+        // The error itself may hold the code or a GitHub answer: not logged.
+        log.warn("Admin sign-in failed", {
+            "trackdown.refusal_reason": "admin_oauth_failed",
+        });
+        return redirect(adminPage("failed"), [cleared]);
+    }
+    if (!adminGithubIds().has(user.id)) {
+        log.warn("Admin sign-in refused", {
+            "trackdown.refusal_reason": "admin_not_allowed",
+        });
+        return redirect(adminPage("denied"), [cleared]);
+    }
+
+    try {
         // A sign-in always starts a new session; an older one in this
         // browser is ended.
         const previous = readSessionId(request);
@@ -184,11 +211,9 @@ export async function adminCallback(
         log.info("Admin signed in");
         return redirect(adminPage(), [cleared, sessionCookie(request, id)]);
     } catch {
-        // The error itself may hold the code or a GitHub answer: not logged.
-        log.warn("Admin sign-in failed", {
-            "trackdown.refusal_reason": "admin_oauth_failed",
-        });
-        return redirect(adminPage("failed"), [cleared]);
+        // The session store (Redis) failed, not GitHub.
+        log.error("Admin request failed");
+        return redirect(adminPage("server"), [cleared]);
     }
 }
 
@@ -205,7 +230,9 @@ function sameOrigin(request: Request): boolean {
 /**
  * `POST /admin/logout`: deletes the session from the store and the cookie
  * from the browser. Only from the site's own pages, so another site cannot
- * sign an admin out.
+ * sign an admin out. When the store fails, the cookie stays and the page
+ * says sign-out did not finish: clearing only the cookie would look signed
+ * out while the session itself stayed valid.
  */
 export async function adminLogout(
     request: Request,
@@ -222,6 +249,7 @@ export async function adminLogout(
             await deleteSession(deps.store, id);
         } catch {
             log.error("Admin request failed");
+            return redirect(adminPage("signout"));
         }
     }
     return redirect(adminPage(), [clearedSessionCookie(request)]);

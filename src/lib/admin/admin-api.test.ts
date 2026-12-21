@@ -61,6 +61,23 @@ describe("admin API", () => {
         }
     });
 
+    it("logs refused calls from one IP once a minute, not each one", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        for (let hit = 0; hit < 3; hit++) {
+            const response = await session({
+                request: new Request(`${site}/api/admin/session`, {
+                    headers: { "x-real-ip": "203.0.113.50" },
+                }),
+                params: {},
+            });
+            expect(response.status).toBe(401);
+        }
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith("[admin] Admin request refused", {
+            "trackdown.refusal_reason": "admin_unauthenticated",
+        });
+    });
+
     it("accepts no bearer token at all while TRACKDOWN_ADMIN_TOKEN is unset", async () => {
         vi.stubEnv("TRACKDOWN_ADMIN_TOKEN", undefined);
         expect(bearerTokenMatches("Bearer ")).toBe(false);
