@@ -13,6 +13,10 @@ import {
 import type { ApiErrorCode } from "@/lib/api/api-error";
 import { appVersionHeader, clientKeyHeader } from "@/lib/api/client-headers";
 import { trainTypeSchema } from "@/lib/data/data-schema";
+import {
+    registerDeviceInputSchema,
+    removeDeviceInputSchema,
+} from "@/lib/push/device-schemas";
 import { networkIdSchema } from "@/lib/data/networks";
 import {
     archivedPuzzleSchema,
@@ -234,16 +238,20 @@ function inputJsonSchema(schema: z.ZodType): JsonObject {
 
 /** One REST operation as the document describes it. */
 type Operation = {
-    method: "get" | "post";
+    method: "get" | "post" | "put" | "delete";
     /** The OpenAPI path, `{network}` for a path parameter. */
     path: string;
     operationId: string;
     summary: string;
     /** The input; its fields named in the path are path parameters. */
     input: z.ZodObject;
-    /** A `GET`'s other fields are query parameters, a `POST`'s its JSON body. */
+    /**
+     * A `POST`'s or `PUT`'s other fields are its JSON body; without one, a
+     * `GET`'s other fields are query parameters.
+     */
     body?: { id: string };
-    output: z.ZodType;
+    /** The 200 answer, or `null` for `204 No Content`. */
+    output: z.ZodType | null;
     /** How long a successful answer is kept (docs/api.md#caching). */
     cache: keyof typeof cacheDescription;
     /**
@@ -356,6 +364,28 @@ const operations: ReadonlyArray<Operation> = [
         cache: "deploy",
         errors: ["invalid_input", "rate_limited"],
     },
+    {
+        method: "put",
+        path: "/api/v1/devices/{deviceToken}",
+        operationId: "registerDevice",
+        summary:
+            "Register or refresh an APNs device token with its topics and time zone",
+        input: registerDeviceInputSchema,
+        body: { id: "DeviceRegistration" },
+        output: null,
+        cache: "none",
+        errors: ["invalid_input", "rate_limited", "service_unavailable"],
+    },
+    {
+        method: "delete",
+        path: "/api/v1/devices/{deviceToken}",
+        operationId: "removeDevice",
+        summary: "Forget an APNs device token; also for a token never registered",
+        input: removeDeviceInputSchema,
+        output: null,
+        cache: "none",
+        errors: ["invalid_input", "rate_limited", "service_unavailable"],
+    },
 ];
 
 const errorDescription: Record<ApiErrorCode, string> = {
@@ -366,8 +396,10 @@ const errorDescription: Record<ApiErrorCode, string> = {
     not_found: "a puzzle that does not exist, or one after today's",
     method_not_allowed: "a method other than the operation's",
     rate_limited:
-        "past the rate limit of a guess and the reveal; `Retry-After` says in how many seconds to call again",
+        "past the operation's rate limit per IP; `Retry-After` says in how many seconds to call again",
     internal_error: "something went wrong on the server",
+    service_unavailable:
+        "push registration is not available on this deployment, or its store did not answer; try again later",
 };
 
 /** The response component of each error status: several codes may share one. */
@@ -379,6 +411,7 @@ const errorResponseName: Readonly<Record<number, string>> = {
     405: "MethodNotAllowed",
     429: "TooManyRequests",
     500: "InternalServerError",
+    503: "ServiceUnavailable",
 };
 
 /** The response component of `code`'s status. */
@@ -526,10 +559,16 @@ function operationObject(operation: Operation): {
     }
 
     const responses: JsonObject = {
-        "200": {
-            description: cacheDescription[operation.cache],
-            content: jsonContent({ $ref: componentRef(outputId(operation.output)) }),
-        },
+        ...(operation.output == null
+            ? { "204": { description: "Done. No body, never kept." } }
+            : {
+                  "200": {
+                      description: cacheDescription[operation.cache],
+                      content: jsonContent({
+                          $ref: componentRef(outputId(operation.output)),
+                      }),
+                  },
+              }),
         ...errorResponsesFor([...operation.errors, "unknown_client"]),
     };
 

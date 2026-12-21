@@ -3,7 +3,7 @@ import { safeAttributes } from "@/lib/logging/attributes";
 import type { TelemetryAttributes } from "@/lib/logging/attributes";
 
 type Level = "info" | "warn" | "error";
-type Scope = "server" | "http" | "api" | "admin" | "console";
+type Scope = "server" | "http" | "api" | "push" | "admin" | "console";
 type Message =
     | "Server started"
     | "Server started; console only"
@@ -15,6 +15,9 @@ type Message =
     | "API rate limit exceeded"
     | "API App Attest verification failed"
     | "TRACKDOWN_CLIENT_KEYS is not set; every REST call is refused"
+    | "Push device store failed"
+    | "APNs request failed"
+    | "APNs key is invalid"
     | "Admin signed in"
     | "Admin sign-in refused"
     | "Admin sign-in failed"

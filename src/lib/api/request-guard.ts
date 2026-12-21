@@ -22,6 +22,13 @@ export const revealRateLimit = new RateLimit({ limit: 15, windowMs: 60_000 });
 export const attestRateLimit = new RateLimit({ limit: 20, windowMs: 60_000 });
 
 /**
+ * Push device registration and removal: 30 a minute per IP. An app
+ * registers on launch and when its topics change, so this is generous for
+ * one device and slow for anyone filling the store.
+ */
+export const deviceRateLimit = new RateLimit({ limit: 30, windowMs: 60_000 });
+
+/**
  * Read operations and fallback REST routes: 120 a minute per IP, applied
  * before App Attest so unauthenticated callers cannot flood Redis lookups.
  */

@@ -388,6 +388,18 @@ describe("privacy boundaries", () => {
             "http.route": "/api/v1/attest/challenge",
             "request.kind": "api",
         });
+        const deviceToken = "ab".repeat(32);
+        const device = requestAttributes(
+            new Request(`https://trackdown.test/api/v1/devices/${deviceToken}`, {
+                method: "PUT",
+            }),
+        );
+        expect(device).toMatchObject({
+            "http.request.method": "PUT",
+            "http.route": "/api/v1/devices/{deviceToken}",
+            "request.kind": "api",
+        });
+        expect(JSON.stringify(device)).not.toContain(deviceToken);
         expect(
             requestAttributes(new Request("https://trackdown.test/ch/archief/1"))[
                 "http.route"

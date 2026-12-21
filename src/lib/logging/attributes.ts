@@ -36,6 +36,7 @@ export const routeSchema = z.enum([
     "/api/admin/{operation}",
     "/api/v1/attest",
     "/api/v1/attest/challenge",
+    "/api/v1/devices/{deviceToken}",
     "/api/v1/meta",
     "/api/v1/openapi.json",
     "/api/v1/{network}/stations",

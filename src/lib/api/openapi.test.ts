@@ -105,6 +105,7 @@ describe("the OpenAPI document", () => {
             "post",
         ]);
         expect(methods("/api/v1/{network}/stations")).toEqual(["get"]);
+        expect(methods("/api/v1/devices/{deviceToken}")).toEqual(["delete", "put"]);
         expect(methods(openApiPath)).toEqual(["get"]);
     });
 
