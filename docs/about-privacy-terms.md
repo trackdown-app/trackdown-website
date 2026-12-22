@@ -45,7 +45,8 @@ from analytics consent and never sent to PostHog. See [api.md](api.md#app-attest
 It discloses push notification records in Upstash Redis too (`privacy.pushBody`): the
 APNs device token with the language, time zone, network and topics, kept until the app
 removes them or 60 days without a refresh, handed to Apple's APNs to deliver a push, on
-the consent the player gives in the app or iOS Settings, never sent to PostHog. The
+the consent the player gives in the app or iOS Settings, never sent to PostHog. Which
+tokens a notification went to is kept for a week, so nobody gets it twice. The
 recipients list names Apple and Upstash for push notifications as well. See
 [push.md](push.md).
 
