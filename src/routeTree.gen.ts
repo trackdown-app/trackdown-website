@@ -19,8 +19,14 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as VoorwaardenRouteImport } from './routes/voorwaarden'
 import { Route as NetworkIndexRouteImport } from './routes/$network/index'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminLoginRouteImport } from './routes/admin/login'
+import { Route as AdminLogoutRouteImport } from './routes/admin/logout'
 import { Route as NetworkArchiefIndexRouteImport } from './routes/$network/archief/index'
 import { Route as NetworkArchiefNumberRouteImport } from './routes/$network/archief/$number'
+import { Route as AdminAuthCallbackRouteImport } from './routes/admin/auth/callback'
+import { Route as ApiAdminSplatRouteImport } from './routes/api/admin/$'
+import { Route as ApiAdminSessionRouteImport } from './routes/api/admin/session'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1AttestRouteImport } from './routes/api/v1/attest'
 import { Route as ApiV1MetaRouteImport } from './routes/api/v1/meta'
@@ -83,6 +89,21 @@ const NetworkIndexRoute = NetworkIndexRouteImport.update({
   path: '/',
   getParentRoute: () => NetworkRouteRoute,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin/login',
+  path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminLogoutRoute = AdminLogoutRouteImport.update({
+  id: '/admin/logout',
+  path: '/admin/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NetworkArchiefIndexRoute = NetworkArchiefIndexRouteImport.update({
   id: '/archief/',
   path: '/archief/',
@@ -92,6 +113,21 @@ const NetworkArchiefNumberRoute = NetworkArchiefNumberRouteImport.update({
   id: '/archief/$number',
   path: '/archief/$number',
   getParentRoute: () => NetworkRouteRoute,
+} as any)
+const AdminAuthCallbackRoute = AdminAuthCallbackRouteImport.update({
+  id: '/admin/auth/callback',
+  path: '/admin/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSplatRoute = ApiAdminSplatRouteImport.update({
+  id: '/api/admin/$',
+  path: '/api/admin/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSessionRoute = ApiAdminSessionRouteImport.update({
+  id: '/api/admin/session',
+  path: '/api/admin/session',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
@@ -163,8 +199,14 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/voorwaarden': typeof VoorwaardenRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/logout': typeof AdminLogoutRoute
   '/$network/': typeof NetworkIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/$network/archief/$number': typeof NetworkArchiefNumberRoute
+  '/admin/auth/callback': typeof AdminAuthCallbackRoute
+  '/api/admin/$': typeof ApiAdminSplatRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/attest': typeof ApiV1AttestRouteWithChildren
   '/api/v1/meta': typeof ApiV1MetaRoute
@@ -187,8 +229,14 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/voorwaarden': typeof VoorwaardenRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/logout': typeof AdminLogoutRoute
   '/$network': typeof NetworkIndexRoute
+  '/admin': typeof AdminIndexRoute
   '/$network/archief/$number': typeof NetworkArchiefNumberRoute
+  '/admin/auth/callback': typeof AdminAuthCallbackRoute
+  '/api/admin/$': typeof ApiAdminSplatRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/attest': typeof ApiV1AttestRouteWithChildren
   '/api/v1/meta': typeof ApiV1MetaRoute
@@ -213,8 +261,14 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/voorwaarden': typeof VoorwaardenRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/logout': typeof AdminLogoutRoute
   '/$network/': typeof NetworkIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/$network/archief/$number': typeof NetworkArchiefNumberRoute
+  '/admin/auth/callback': typeof AdminAuthCallbackRoute
+  '/api/admin/$': typeof ApiAdminSplatRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/attest': typeof ApiV1AttestRouteWithChildren
   '/api/v1/meta': typeof ApiV1MetaRoute
@@ -240,8 +294,14 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/voorwaarden'
+    | '/admin/login'
+    | '/admin/logout'
     | '/$network/'
+    | '/admin/'
     | '/$network/archief/$number'
+    | '/admin/auth/callback'
+    | '/api/admin/$'
+    | '/api/admin/session'
     | '/api/v1/$'
     | '/api/v1/attest'
     | '/api/v1/meta'
@@ -264,8 +324,14 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/voorwaarden'
+    | '/admin/login'
+    | '/admin/logout'
     | '/$network'
+    | '/admin'
     | '/$network/archief/$number'
+    | '/admin/auth/callback'
+    | '/api/admin/$'
+    | '/api/admin/session'
     | '/api/v1/$'
     | '/api/v1/attest'
     | '/api/v1/meta'
@@ -289,8 +355,14 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/voorwaarden'
+    | '/admin/login'
+    | '/admin/logout'
     | '/$network/'
+    | '/admin/'
     | '/$network/archief/$number'
+    | '/admin/auth/callback'
+    | '/api/admin/$'
+    | '/api/admin/session'
     | '/api/v1/$'
     | '/api/v1/attest'
     | '/api/v1/meta'
@@ -315,6 +387,12 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   VoorwaardenRoute: typeof VoorwaardenRoute
+  AdminLoginRoute: typeof AdminLoginRoute
+  AdminLogoutRoute: typeof AdminLogoutRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminAuthCallbackRoute: typeof AdminAuthCallbackRoute
+  ApiAdminSplatRoute: typeof ApiAdminSplatRoute
+  ApiAdminSessionRoute: typeof ApiAdminSessionRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiV1AttestRoute: typeof ApiV1AttestRouteWithChildren
   ApiV1MetaRoute: typeof ApiV1MetaRoute
@@ -399,6 +477,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NetworkIndexRouteImport
       parentRoute: typeof NetworkRouteRoute
     }
+    '/admin/': {
+      id: '/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/admin/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/logout': {
+      id: '/admin/logout'
+      path: '/admin/logout'
+      fullPath: '/admin/logout'
+      preLoaderRoute: typeof AdminLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$network/archief/': {
       id: '/$network/archief/'
       path: '/archief'
@@ -412,6 +511,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/$network/archief/$number'
       preLoaderRoute: typeof NetworkArchiefNumberRouteImport
       parentRoute: typeof NetworkRouteRoute
+    }
+    '/admin/auth/callback': {
+      id: '/admin/auth/callback'
+      path: '/admin/auth/callback'
+      fullPath: '/admin/auth/callback'
+      preLoaderRoute: typeof AdminAuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/$': {
+      id: '/api/admin/$'
+      path: '/api/admin/$'
+      fullPath: '/api/admin/$'
+      preLoaderRoute: typeof ApiAdminSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/session': {
+      id: '/api/admin/session'
+      path: '/api/admin/session'
+      fullPath: '/api/admin/session'
+      preLoaderRoute: typeof ApiAdminSessionRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/v1/$': {
       id: '/api/v1/$'
@@ -531,6 +651,12 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   VoorwaardenRoute: VoorwaardenRoute,
+  AdminLoginRoute: AdminLoginRoute,
+  AdminLogoutRoute: AdminLogoutRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  AdminAuthCallbackRoute: AdminAuthCallbackRoute,
+  ApiAdminSplatRoute: ApiAdminSplatRoute,
+  ApiAdminSessionRoute: ApiAdminSessionRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiV1AttestRoute: ApiV1AttestRouteWithChildren,
   ApiV1MetaRoute: ApiV1MetaRoute,

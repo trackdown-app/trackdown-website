@@ -30,10 +30,10 @@ The game data lives in the private `trackdown-app/trackdown-data` repository; th
 
 Two build-time variables, read by `vite.config.ts` (from the environment, or `.env` / `.env.local` through Vite's `loadEnv`):
 
-| Variable | What it is |
-| --- | --- |
+| Variable             | What it is                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TRACKDOWN_DATA_DIR` | The `data/` folder of a trackdown-data checkout, relative or absolute. Unset, the build carries no data. |
-| `TRACKDOWN_DATA_REF` | The trackdown-data commit the build is made from. Unset, it is `local`. |
+| `TRACKDOWN_DATA_REF` | The trackdown-data commit the build is made from. Unset, it is `local`.                                  |
 
 - **The data.** `TRACKDOWN_DATA_DIR` becomes Nitro's `assets:trackdown-data` storage mount (`serverAssets` in the `nitro()` options), read on the server with `useStorage("assets:trackdown-data")`. In development Nitro reads the files from disk. In a build every file becomes a lazy import inside the server function, so it is loaded only when asked for and is never a static file. Nitro bundles them only once server code calls `useStorage()`, which the loader in `src/lib/data/trackdown-data.ts` does ([data.md](data.md)); while no server function reads it, the build holds no data. `useStorage()` runs on `unstorage`, which Nitro treats as an optional runtime dependency: it is listed in `package.json` so a clean install (CI, Vercel) has it, rather than Nitro adding it during a build.
 - **The data ref.** `define` writes `TRACKDOWN_DATA_REF` into the build as `import.meta.env.TRACKDOWN_DATA_REF`, for `/api/v1/meta`. It only lands in a bundle whose code reads it. Unit tests run without `vite.config.ts`, so a test that reads it stubs it with `vi.stubEnv`.
@@ -52,12 +52,12 @@ It uses `pull_request`, never `pull_request_target`: a pull request from a fork 
 
 What the repository needs, in its settings (Secrets and variables → Actions):
 
-| Name | Kind | What it is |
-| --- | --- | --- |
-| `TRACKDOWN_DATA_TOKEN` | Secret | Fine-grained personal access token: resource owner `trackdown-app`, only the `trackdown-data` repository, permission Contents: read-only. |
-| `VERCEL_TOKEN` | Secret | A Vercel access token scoped to `bram-gussekloos-projects`. |
-| `VERCEL_ORG_ID` | Variable | The scope's ID (`orgId` in `.vercel/project.json` after `vercel link`). |
-| `VERCEL_PROJECT_ID` | Variable | The project ID (`projectId` in the same file). |
+| Name                   | Kind     | What it is                                                                                                                                |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRACKDOWN_DATA_TOKEN` | Secret   | Fine-grained personal access token: resource owner `trackdown-app`, only the `trackdown-data` repository, permission Contents: read-only. |
+| `VERCEL_TOKEN`         | Secret   | A Vercel access token scoped to `bram-gussekloos-projects`.                                                                               |
+| `VERCEL_ORG_ID`        | Variable | The scope's ID (`orgId` in `.vercel/project.json` after `vercel link`).                                                                   |
+| `VERCEL_PROJECT_ID`    | Variable | The project ID (`projectId` in the same file).                                                                                            |
 
 Neither token is a Vercel environment variable: the data token stays in GitHub, and the build reads the data from the runner's disk.
 
@@ -72,8 +72,8 @@ The dispatch is `workflow_dispatch`, not `repository_dispatch`, for the token's 
 
 What trackdown-data needs, in its settings (Secrets and variables → Actions):
 
-| Name | Kind | What it is |
-| --- | --- | --- |
+| Name                   | Kind   | What it is                                                                                                                                       |
+| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `WEBSITE_DEPLOY_TOKEN` | Secret | Fine-grained personal access token: resource owner `trackdown-app`, only the `trackdown-website` repository, permission Actions: read and write. |
 
 To redeploy by hand, for example after rotating a token: Actions → Deploy → Run workflow on `main`, with `data_ref` empty for the tip of trackdown-data's `main`, or a commit SHA to deploy (or roll back to) that commit.
@@ -86,10 +86,11 @@ The project is `trackdown-website` in Bram's personal Vercel scope, `bram-gussek
 - **Deployment protection.** Vercel Authentication guards every deploy except those on a custom domain, so `trackdown-website.vercel.app` asks for a Vercel login until the site gets its own domain.
 - **Environments.** Preview (every deploy without `--prod`) and Production (`--prod`). The data and its ref are built in (above). A variable the server needs at runtime is added to both in the project's settings (or with `vercel env add <name> <environment>`) and listed here; a changed value reaches only the deploys made after it:
 
-  | Variable | Value |
-  | --- | --- |
-  | `TRACKDOWN_CLIENT_KEYS` | The client keys the REST API accepts, comma-separated, read at runtime ([api.md](api.md#client-identification), where [Rotating a key](api.md#rotating-a-key) says how to change it). Sensitive. Unset, every REST call but `openapi.json` is refused. |
-  | `POSTHOG_PROJECT_TOKEN` | The PostHog project token (`phc_...`) for server logs and traces to the EU cloud. Sensitive, server-only, required at startup on Vercel. Add to both Preview and Production before deploying this telemetry integration; never prefix with `VITE_`. See [logging.md](logging.md). |
+    | Variable                | Value                                                                                                                                                                                                                                                                             |
+    | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `TRACKDOWN_CLIENT_KEYS` | The client keys the REST API accepts, comma-separated, read at runtime ([api.md](api.md#client-identification), where [Rotating a key](api.md#rotating-a-key) says how to change it). Sensitive. Unset, every REST call but `openapi.json` is refused.                            |
+    | `POSTHOG_PROJECT_TOKEN` | The PostHog project token (`phc_...`) for server logs and traces to the EU cloud. Sensitive, server-only, required at startup on Vercel. Add to both Preview and Production before deploying this telemetry integration; never prefix with `VITE_`. See [logging.md](logging.md). |
+
 - **Region.** The function region comes from the build (see above), because a prebuilt deploy carries its own function config. `regions` in `vercel.json` sets the project's default to `fra1` as well, so the deploy's own region matches.
 
 Browser analytics uses the public ingestion token in `src/lib/analytics/posthog-client.ts` and the managed EU proxy at `https://t.trackdown.nl`; it needs no Vercel environment variable. Before deploying, enable cookieless tracking and confirm IP discard in the PostHog project. DNS must keep `t.trackdown.nl` pointing to its provisioned EU proxy CNAME. See [analytics.md](analytics.md#posthog-project-and-proxy) for setup and manual verification. The runtime server telemetry variable above remains separate.
@@ -113,15 +114,33 @@ credentials are missing: required clients continue to fail closed.
 
 The push device store and the APNs client ([push.md](push.md)) are Production only too, like App Attest. Every variable is Sensitive and set in Production alone (`vercel env add <name> production`):
 
-| Variable | Value |
-| --- | --- |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | The Redis database App Attest uses; the devices live in it too. |
-| `APNS_KEY_ID` | The APNs auth key's ID, from the Apple Developer account. |
-| `APNS_TEAM_ID` | The Apple Developer team ID. |
-| `APNS_BUNDLE_ID` | `nl.trackdown.Trackdown`, the `apns-topic`. |
-| `APNS_PRIVATE_KEY` | The `.p8` file's contents, PEM; its line breaks may be written as `\n`. |
+| Variable                                             | Value                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | The Redis database App Attest uses; the devices live in it too.         |
+| `APNS_KEY_ID`                                        | The APNs auth key's ID, from the Apple Developer account.               |
+| `APNS_TEAM_ID`                                       | The Apple Developer team ID.                                            |
+| `APNS_BUNDLE_ID`                                     | `nl.trackdown.Trackdown`, the `apns-topic`.                             |
+| `APNS_PRIVATE_KEY`                                   | The `.p8` file's contents, PEM; its line breaks may be written as `\n`. |
 
 In Preview, leave them unset: without Redis, `PUT` and `DELETE /api/v1/devices/{deviceToken}` answer `503 service_unavailable`, which the app treats as "try again later", and `apnsClientFromEnv()` is `null`. Nothing sends a push yet; the APNs variables are read once sending lands (issue #121).
+
+### Production-only admin sign-in
+
+The admin area ([admin.md](admin.md)) reads these at runtime. Like the App
+Attest ones, they are Sensitive and set in **Production only**; without Redis
+(Preview) the admin area is off whatever else is set.
+
+| Variable                               | What it is                                                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRACKDOWN_ADMIN_GITHUB_CLIENT_ID`     | The client ID of the `Trackdown admin` GitHub OAuth app, owned by `trackdown-app`, whose callback is `https://www.trackdown.nl/admin/auth/callback`. |
+| `TRACKDOWN_ADMIN_GITHUB_CLIENT_SECRET` | That OAuth app's client secret.                                                                                                                      |
+| `TRACKDOWN_ADMIN_GITHUB_IDS`           | The numeric GitHub user IDs that may sign in, comma-separated. Taking one out (and redeploying) revokes that account's sessions at once.             |
+| `TRACKDOWN_ADMIN_TOKEN`                | The bearer token scripts send to `/api/admin/*`, such as the trackdown-data deploy. Unset, no token is accepted.                                     |
+
+Sessions use the same `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`
+as App Attest. `TRACKDOWN_ADMIN_DEV_LOGIN` is for local development only and
+never belongs in a Vercel environment; a build ignores it, and so does
+`VERCEL_ENV=production` ([admin.md](admin.md#local-development)).
 
 ## A manual deploy
 

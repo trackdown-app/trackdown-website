@@ -45,6 +45,7 @@
     "@tanstack/router-plugin": "^1.169.0",
     "@upstash/redis": "^1.41.0",
     "@vercel/functions": "^3.11.2",
+    "arctic": "^3.7.0",
     "cbor": "^10.0.12",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

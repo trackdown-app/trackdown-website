@@ -126,4 +126,6 @@ The first two must name only `https://www.trackdown.nl` addresses; the last must
 
 `robots.txt` stops a crawler reading the API, not a search engine listing a URL it found elsewhere. Every API answer, errors included, therefore carries `X-Robots-Tag: noindex` (`jsonResponse` in `src/lib/api/rest.ts`, [api.md](api.md)).
 
+The admin area (`/admin` and its sign-in routes) is not in the sitemap and is never indexed: the page carries `<meta name="robots" content="noindex, nofollow">` and it and the sign-in routes send `X-Robots-Tag: noindex, nofollow`. `robots.txt` does not name it, so a crawler that finds the URL reads the `noindex` rather than listing a page it may not open, and the file does not point anyone at it ([admin.md](admin.md#the-admin-page)).
+
 Previews and the `vercel.app` address sit behind Vercel Authentication ([deploy.md](deploy.md#the-vercel-project)), so crawlers never reach them.

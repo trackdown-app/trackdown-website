@@ -55,3 +55,4 @@ The site runs on http://localhost:3000.
 - [Analytics and cookie consent](docs/analytics.md)
 - [Security headers](docs/errors-and-headers.md)
 - [Accessibility and performance](docs/accessibility.md)
+- [Admin area](docs/admin.md)

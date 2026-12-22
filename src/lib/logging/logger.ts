@@ -3,7 +3,7 @@ import { safeAttributes } from "@/lib/logging/attributes";
 import type { TelemetryAttributes } from "@/lib/logging/attributes";
 
 type Level = "info" | "warn" | "error";
-type Scope = "server" | "http" | "api" | "push" | "console";
+type Scope = "server" | "http" | "api" | "push" | "admin" | "console";
 type Message =
     | "Server started"
     | "Server started; console only"
@@ -18,6 +18,11 @@ type Message =
     | "Push device store failed"
     | "APNs request failed"
     | "APNs key is invalid"
+    | "Admin signed in"
+    | "Admin sign-in refused"
+    | "Admin sign-in failed"
+    | "Admin request refused"
+    | "Admin request failed"
     | "Route render failed"
     | "Console warning; details suppressed"
     | "Console error; details suppressed"
