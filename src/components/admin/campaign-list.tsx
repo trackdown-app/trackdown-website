@@ -3,7 +3,10 @@ import { useRef, useState } from "react";
 import { CampaignItem } from "@/components/admin/campaign-item";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { cancelCampaignFn } from "@/lib/admin/notifications.functions";
-import { campaignsQueryOptions } from "@/lib/admin/notifications.queries";
+import {
+    campaignsQueryOptions,
+    isOpenCampaign,
+} from "@/lib/admin/notifications.queries";
 import type { Campaign } from "@/lib/push/campaign-schemas";
 
 const partHeading = "font-condensed text-[28px] leading-none font-bold";
@@ -15,26 +18,34 @@ const partHeading = "font-condensed text-[28px] leading-none font-bold";
  */
 export function CampaignList() {
     const queryClient = useQueryClient();
-    const { data: campaigns, error } = useQuery(campaignsQueryOptions());
+    const {
+        data: campaigns,
+        dataUpdatedAt,
+        error,
+    } = useQuery(campaignsQueryOptions());
     const [cancelling, setCancelling] = useState<Campaign | null>(null);
     /** The one asked about last, so the dialog keeps its text while it closes. */
     const [asked, setAsked] = useState<Campaign | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
+    /** Whether the dialog closes because it was cancelled: its button then goes. */
+    const cancelledRef = useRef(false);
     const cancel = useMutation({
         mutationFn: (id: string) => cancelCampaignFn({ data: { id } }),
         onSuccess: () => {
+            cancelledRef.current = true;
             setCancelling(null);
         },
-        onSettled: () =>
-            queryClient.invalidateQueries({
+        // Not returned: the mutation would only succeed once the list is read.
+        onSettled: () => {
+            void queryClient.invalidateQueries({
                 queryKey: campaignsQueryOptions().queryKey,
-            }),
+            });
+        },
     });
 
     const open =
-        campaigns?.filter(
-            ({ status }) => status === "scheduled" || status === "sending",
-        ) ?? [];
+        campaigns?.filter((campaign) => isOpenCampaign(campaign, dataUpdatedAt)) ??
+        [];
     const over = campaigns?.filter((campaign) => !open.includes(campaign)) ?? [];
 
     let message: string | null = null;
@@ -82,6 +93,7 @@ export function CampaignList() {
                                         campaign={campaign}
                                         onCancel={() => {
                                             cancel.reset();
+                                            cancelledRef.current = false;
                                             setAsked(campaign);
                                             setCancelling(campaign);
                                         }}
@@ -127,9 +139,8 @@ export function CampaignList() {
                 onClose={() => {
                     setCancelling(null);
                 }}
-                // Its button is gone once it is cancelled.
                 finalFocus={() =>
-                    cancel.isSuccess ? (headingRef.current ?? true) : true
+                    cancelledRef.current ? (headingRef.current ?? true) : true
                 }
             >
                 {asked != null && (

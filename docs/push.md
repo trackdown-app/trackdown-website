@@ -92,7 +92,7 @@ const results = await apns?.sendAll([
 
 ## Campaigns
 
-`src/lib/push/campaigns.ts` makes, lists, sends and cancels campaigns, counts an audience (`countAudience`) and sends a test to one device (`sendTestNotification`); `campaign-schemas.ts` says what one is (`createCampaignInputSchema`):
+`src/lib/push/campaigns.ts` makes, lists, sends and cancels campaigns, counts an audience (`countAudience`, 1,000 devices per script so Redis is never held up for long) and sends a test to one device (`sendTestNotification`); `campaign-schemas.ts` says what one is (`createCampaignInputSchema`):
 
 - **`content`**: a title (up to 100 characters) and a body (up to 500) per locale. English is required; a locale left out gets the English text.
 - **`audience`**: `{ kind: "everyone" }`, or `{ kind: "filtered", topics?, networks?, locales? }`. A device without any topic asked for nothing and never gets a campaign, whatever the audience: the privacy policy promises only the notifications someone asked for. A device must match every list given, with any one of its values: `topics: ["news"], networks: ["nl", "be"]` is the news subscribers who play either network. A filter without a list is refused, so a forgotten filter never reaches everyone.

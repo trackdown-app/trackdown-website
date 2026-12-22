@@ -33,7 +33,7 @@ function progressText({ slots, status }: Campaign): string | null {
 export function CampaignItem({ campaign, onCancel }: CampaignItemProps) {
     const { content, status, sentCount, failedCount } = campaign;
     const progress = progressText(campaign);
-    const open = status === "scheduled" || status === "sending";
+    const open = onCancel != null;
     return (
         <li className="flex flex-col gap-2 border-t border-rule py-5 first:border-t-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -41,10 +41,10 @@ export function CampaignItem({ campaign, onCancel }: CampaignItemProps) {
                     {content.en.title}
                 </h4>
                 <Badge variant={open ? "default" : "secondary"}>
-                    {statusNames[status]}
+                    {status === "draft" && open ? "Being made" : statusNames[status]}
                 </Badge>
             </div>
-            <p className="wrap-anywhere">{content.en.body}</p>
+            <p className="wrap-anywhere whitespace-pre-line">{content.en.body}</p>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[15px] wrap-anywhere">
                 <dt className="text-muted-foreground">When</dt>
                 <dd>

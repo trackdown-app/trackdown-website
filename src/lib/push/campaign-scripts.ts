@@ -216,15 +216,15 @@ end
 `;
 
 /**
- * KEYS: the sets that hold the devices. ARGV: topics, networks and locales,
- * as `audienceDevice` takes them. Answers each time zone with a matching
- * device and how many it has, in turn.
+ * ARGV: topics, networks and locales, as `audienceDevice` takes them, then
+ * tokens. Answers each time zone with a matching device among them and how
+ * many it has, in turn. It takes the tokens instead of reading every one
+ * itself, so a large audience does not hold up the database's other users.
  */
 export const countScript = `${audiencePrelude}
-local unpack = unpack or table.unpack
 local counts = {}
-for _, token in ipairs(redis.call('SUNION', unpack(KEYS))) do
-    local device = audienceDevice(token, ARGV[1], ARGV[2], ARGV[3])
+for i = 4, #ARGV do
+    local device = audienceDevice(ARGV[i], ARGV[1], ARGV[2], ARGV[3])
     if device then
         local zone = device.timeZone or ''
         counts[zone] = (counts[zone] or 0) + 1

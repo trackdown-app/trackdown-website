@@ -53,14 +53,18 @@ export function ComposeForm() {
             setLocale("en");
         },
         // Also after an error: the answer may be lost and the campaign made.
-        onSettled: () =>
-            queryClient.invalidateQueries({
+        // Not returned: "Done" would wait until the list is read.
+        onSettled: () => {
+            void queryClient.invalidateQueries({
                 queryKey: campaignsQueryOptions().queryKey,
-            }),
+            });
+        },
     });
+    // On only while the dialog is open, so opening it counts again when the
+    // last count is old.
     const count = useQuery({
         ...audienceCountQueryOptions(asked?.audience ?? { kind: "everyone" }),
-        enabled: asked != null,
+        enabled: confirming != null,
     });
     const now = asked?.delivery.mode === "instant" && asked.delivery.at == null;
 
@@ -70,14 +74,16 @@ export function ComposeForm() {
         // Once the form was refused, each fix clears its own error; typing
         // adds none.
         if (firstError(errors) != null) {
+            // The token is not one of these fields: its error stays until the
+            // token itself changes.
+            const { token } = errors;
             const left = campaignInputOf(next, Date.now()).errors;
-            setErrors(
-                Object.fromEntries(
-                    Object.entries(left).filter(
-                        ([key]) => key in errors && key !== "token",
-                    ),
+            setErrors({
+                ...Object.fromEntries(
+                    Object.entries(left).filter(([key]) => key in errors),
                 ),
-            );
+                ...(token == null ? {} : { token }),
+            });
         }
         create.reset();
     }
@@ -174,6 +180,9 @@ export function ComposeForm() {
                     locale={locale}
                     error={errors.token}
                     onErrors={showErrors}
+                    onTokenChange={() => {
+                        setErrors(({ token: _fixed, ...others }) => others);
+                    }}
                 />
             </ComposeSection>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-rule pt-6">
@@ -207,7 +216,9 @@ export function ComposeForm() {
                 {asked != null && (
                     <>
                         <p className="font-semibold">{asked.content.en.title}</p>
-                        <p>{asked.content.en.body}</p>
+                        <p className="whitespace-pre-line">
+                            {asked.content.en.body}
+                        </p>
                         <p className="text-muted-foreground">
                             {audienceText(asked.audience)}
                             {count.data != null &&

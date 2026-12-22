@@ -78,6 +78,9 @@ export const slotLeaseMs = 6 * 60 * 1000;
 /** Devices claimed, sent to and counted together. A crash loses at most one batch. */
 const batchSize = 200;
 
+/** Devices counted in one script; Redis serves nobody else while it runs. */
+export const countBatchSize = 1000;
+
 const log = createLogger("push");
 
 export type CampaignContext = {
@@ -449,20 +452,21 @@ export async function countAudience(
     context: CampaignContext = campaignContext,
 ): Promise<AudienceCount> {
     const filters = audienceFilters(audience);
-    const reply = await run(
-        context,
-        countScript,
-        [
+    const tokens = await run(context, unionScript, [], audienceSets(filters));
+    const counts = new Map<string, number>();
+    for (let start = 0; start < tokens.length; start += countBatchSize) {
+        const reply = await run(context, countScript, [
             filters.topics.join(","),
             filters.networks.join(","),
             filters.locales.join(","),
-        ],
-        audienceSets(filters),
-    );
-    const zones: Array<{ zone: string; devices: number }> = [];
-    for (let index = 0; index + 1 < reply.length; index += 2) {
-        zones.push({ zone: reply[index] ?? "", devices: Number(reply[index + 1]) });
+            ...tokens.slice(start, start + countBatchSize),
+        ]);
+        for (let index = 0; index + 1 < reply.length; index += 2) {
+            const zone = reply[index] ?? "";
+            counts.set(zone, (counts.get(zone) ?? 0) + Number(reply[index + 1]));
+        }
     }
+    const zones = [...counts].map(([zone, devices]) => ({ zone, devices }));
     return {
         total: zones.reduce((sum, { devices }) => sum + devices, 0),
         zones: zones.sort((a, b) => a.zone.localeCompare(b.zone, "en")),

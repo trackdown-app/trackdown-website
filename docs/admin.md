@@ -75,11 +75,11 @@ Neither the page nor the sign-in routes are indexed or kept: the page carries `<
 `/admin/notifications` (`src/routes/admin/notifications.tsx`, `src/components/admin/notifications-page.tsx`) makes push campaigns and follows them. What a campaign is and how it is sent is in [push.md](push.md#campaigns). Anyone not signed in is sent to `/admin`. Like `/admin`, it is in English, never indexed and never kept.
 
 - **Text**: a tab per language. English is required; a language left empty gets the English text, and one with only a title or only a message is refused.
-- **Audience**: everyone with a topic on, or only the devices that match the topics, networks and languages picked. It shows how many devices match right now (`countAudience`, the same match the sender makes).
+- **Audience**: everyone with a topic on, or only the devices that match the topics, networks and languages picked. It shows how many devices match right now (`countAudience`, the same match the sender makes), counted 0.3 seconds after the last choice and again every minute.
 - **Link**: a path on the site.
 - **Delivery**: now, at a date and time in Amsterdam, or at a local time on each device. Amsterdam's time is read on Amsterdam's clock, whatever the browser's. A local time shows its moments around the world in Amsterdam time, those with a matching device first. A moment that has passed is marked, with what happens there: left out, or sent right away.
 - **Sending** asks for confirmation first, with the text, the number of devices and the moment. When the answer is an error or lost, the dialog says to look at the list before trying again.
-- **The list** has what is still to be sent, with a **Cancel** button that asks first, and what is sent or cancelled, each with its counts. It is read again every 15 seconds while anything is open. "Not finished" is a `draft`: making it failed, and it is never sent.
+- **The list** has what is still to be sent, with a **Cancel** button that asks first, and what is sent or cancelled, each with its counts. It is read again every 15 seconds while anything is open. A `draft` less than 6 minutes old is "Being made" and counts as open, as it may still go out (`isOpenCampaign`); an older one is "Not finished": making it failed, and it is never sent.
 
 What the form makes of its fields, and what is wrong with them, is in `src/lib/admin/compose-fields.ts`; the wording in `src/lib/admin/campaign-text.ts`. A refused form opens the tab of the first wrong field and focuses it.
 

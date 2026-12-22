@@ -12,6 +12,7 @@ import {
     armCampaigns,
     cancelCampaign,
     countAudience,
+    countBatchSize,
     createCampaign,
     expiresAfterMs,
     getCampaign,
@@ -704,6 +705,30 @@ describe("countAudience", () => {
             { zone: "Asia/Tokyo", devices: 1 },
             { zone: "Europe/Amsterdam", devices: 2 },
         ]);
+    });
+
+    it("counts a large audience in batches", async () => {
+        const known = redis.hashes.get(`device:${tokens.amsterdam}`);
+        const devices = redis.sets.get("devices:production");
+        if (known == null || devices == null) {
+            throw new Error("the device is not stored");
+        }
+        for (let index = 0; index < countBatchSize; index += 1) {
+            const token = index.toString(16).padStart(64, "0");
+            redis.hashes.set(`device:${token}`, known);
+            devices.add(token);
+        }
+        const before = redis.evals;
+
+        const { total, zones } = await countAudience({ kind: "everyone" }, context);
+
+        expect(total).toBe(countBatchSize + 3);
+        expect(zones).toContainEqual({
+            zone: "Europe/Amsterdam",
+            devices: countBatchSize + 1,
+        });
+        // The tokens, then two batches.
+        expect(redis.evals - before).toBe(3);
     });
 });
 

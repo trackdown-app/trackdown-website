@@ -7,7 +7,7 @@ import { guardGameRequest, isServerFnRequest } from "@/lib/api/request-guard";
 
 /**
  * Lets only a signed-in, still-allowed admin call a server function, and
- * gives its handler who that is (docs/admin.md#the-admin-pages-server-functions).
+ * gives its handler who that is (docs/admin.md#the-pages-server-functions).
  * It runs before `.validator()`, and the session is checked on every call,
  * from a page's loader as well: hiding a page protects nothing.
  */

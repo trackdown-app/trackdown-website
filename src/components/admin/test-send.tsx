@@ -24,6 +24,8 @@ type TestSendProps = {
     error: string | undefined;
     /** Shows what is wrong with the form instead of sending. */
     onErrors: (errors: ComposeErrors) => void;
+    /** The token was edited, so what was wrong with it may be fixed. */
+    onTokenChange: () => void;
 };
 
 const builds = [
@@ -46,7 +48,13 @@ function resultText(result: TestNotificationResult): string {
  * form of its own, so Enter in the token field sends the test and not the
  * notification.
  */
-export function TestSend({ fields, locale, error, onErrors }: TestSendProps) {
+export function TestSend({
+    fields,
+    locale,
+    error,
+    onErrors,
+    onTokenChange,
+}: TestSendProps) {
     const [device, setDevice] = useTestDevice();
     const test = useMutation({
         mutationFn: (data: TestNotificationInput) =>
@@ -84,6 +92,7 @@ export function TestSend({ fields, locale, error, onErrors }: TestSendProps) {
                     aria-describedby={`${tokenId}-hint ${tokenId}-error`}
                     onValueChange={(token) => {
                         setDevice({ ...device, token: token.trim() });
+                        onTokenChange();
                     }}
                 />
                 <FieldDescription id={`${tokenId}-hint`}>
