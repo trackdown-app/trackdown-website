@@ -12,6 +12,13 @@ export function annotateRequest(attributes: TelemetryAttributes): void {
     if (current != null) Object.assign(current, attributes);
 }
 
+/** The admin API's paths without a parameter, which are their own template. */
+const adminApiRoutes: ReadonlySet<string> = new Set([
+    "/api/admin/session",
+    "/api/admin/notifications",
+    "/api/admin/notifications/test",
+]);
+
 /** Match only known routes; never keep the original URL or query string. */
 export function requestAttributes(request: Request): TelemetryAttributes {
     const path =
@@ -39,10 +46,12 @@ export function requestAttributes(request: Request): TelemetryAttributes {
         route = "/_serverFn/{id}";
     } else if (path === "/admin/") {
         route = "/admin";
-    } else if (path.startsWith("/api/admin/") && path !== "/api/admin/session") {
+    } else if (path.startsWith("/api/admin/") && !adminApiRoutes.has(path)) {
         // The admin API (docs/admin.md#the-admin-api): one template for
         // every other operation, so no path segment reaches a log.
-        route = "/api/admin/{operation}";
+        route = /^\/api\/admin\/notifications\/[^/]+$/.test(path)
+            ? "/api/admin/notifications/{id}"
+            : "/api/admin/{operation}";
     }
     const known = routeSchema.safeParse(route);
     const method = z

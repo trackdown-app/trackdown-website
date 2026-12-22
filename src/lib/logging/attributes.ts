@@ -13,6 +13,11 @@ export const functionNameSchema = z.enum([
     "submitGuessFn",
     "revealAnswerFn",
     "getAdminStatusFn",
+    "getCampaignsFn",
+    "getAudienceCountFn",
+    "createCampaignFn",
+    "cancelCampaignFn",
+    "sendTestNotificationFn",
     "unknown",
 ]);
 
@@ -32,7 +37,11 @@ export const routeSchema = z.enum([
     "/admin/login",
     "/admin/auth/callback",
     "/admin/logout",
+    "/admin/notifications",
     "/api/admin/session",
+    "/api/admin/notifications",
+    "/api/admin/notifications/test",
+    "/api/admin/notifications/{id}",
     "/api/admin/{operation}",
     "/api/internal/notifications/arm",
     "/api/internal/notifications/{id}/send",

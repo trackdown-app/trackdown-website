@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHero } from "@/components/layout/page-hero";
 import { shellContainer } from "@/components/layout/shell-container";
+import { textLink } from "@/components/legal/text-link";
 import type { AdminStatus, SignInErrorCode } from "@/lib/admin/admin-status-schema";
 
 type AdminPageProps = {
@@ -71,6 +73,11 @@ export function AdminPage({ status, error }: AdminPageProps) {
                                 {status.dev ? status.login : `@${status.login}`}
                             </strong>
                             {status.dev && " (local development sign-in)"}.
+                        </p>
+                        <p>
+                            <Link to="/admin/notifications" className={textLink}>
+                                Push notifications
+                            </Link>
                         </p>
                         <form method="post" action="/admin/logout">
                             <Button type="submit" variant="outline">

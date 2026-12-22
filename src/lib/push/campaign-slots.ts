@@ -31,7 +31,7 @@ function formatterOf(zone: string): Intl.DateTimeFormat {
 }
 
 /** How far `zone`'s clock is ahead of UTC at `instant`, in ms. */
-function offsetAt(zone: string, instant: number): number {
+export function offsetAt(zone: string, instant: number): number {
     const parts = new Map<string, number>();
     for (const { type, value } of formatterOf(zone).formatToParts(instant)) {
         parts.set(type, Number(value));
@@ -148,6 +148,29 @@ export function keptSlotOfZone(
         }
     }
     return nearest;
+}
+
+/** One moment of a local time, for the admin page to show before it is sent. */
+export type PreviewSlot = {
+    /** When the clocks in `zones` say the local time (ms). */
+    at: number;
+    zones: ReadonlyArray<string>;
+    /** Whether that is over at `now`: sent right away or left out, by `ifPassed`. */
+    passed: boolean;
+};
+
+/** Every moment `localTime` happens at over `zones`, earliest first, passed ones too. */
+export function previewSlots(
+    localTime: string,
+    zones: Iterable<string>,
+    now: number,
+): ReadonlyArray<PreviewSlot> {
+    // Made before any moment, nothing has passed, so each zone keeps its own.
+    return slotsOf(
+        { mode: "local", localTime, ifPassed: "skip" },
+        zones,
+        Number.NEGATIVE_INFINITY,
+    ).map((slot) => ({ ...slot, passed: slot.at < now }));
 }
 
 export type Slot = { at: number; zones: ReadonlyArray<string> };

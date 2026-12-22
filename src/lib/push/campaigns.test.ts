@@ -1,16 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApnsNotification, ApnsResult } from "@/lib/push/apns";
-import { createCampaignInputSchema } from "@/lib/push/campaign-schemas";
-import type { CreateCampaignInput } from "@/lib/push/campaign-schemas";
+import {
+    campaignAudienceSchema,
+    createCampaignInputSchema,
+} from "@/lib/push/campaign-schemas";
+import type {
+    CreateCampaignInput,
+    TestNotificationInput,
+} from "@/lib/push/campaign-schemas";
 import {
     armCampaigns,
     cancelCampaign,
+    countAudience,
+    countBatchSize,
     createCampaign,
     expiresAfterMs,
     getCampaign,
+    listCampaigns,
+    listedCampaigns,
     overdueAfterMs,
     queueHorizonMs,
     sendSlot,
+    sendTestNotification,
     sentKeptSeconds,
     slotLeaseMs,
 } from "@/lib/push/campaigns";
@@ -618,6 +629,158 @@ describe("cancelCampaign", () => {
         await expect(
             cancelCampaign(crypto.randomUUID(), context),
         ).rejects.toMatchObject({ code: "not_found" });
+    });
+});
+
+describe("listCampaigns", () => {
+    it("answers every campaign as it is now, newest first", async () => {
+        const first = await create();
+        now = new Date(start.getTime() + 1000);
+        const second = await create({ delivery: tomorrowNine });
+        await send(first.id, start.getTime());
+
+        expect(await listCampaigns(context)).toEqual([
+            await getCampaign(second.id, context),
+            await getCampaign(first.id, context),
+        ]);
+        expect((await listCampaigns(context)).map(({ status }) => status)).toEqual([
+            "scheduled",
+            "sent",
+        ]);
+    });
+
+    it("keeps an older one that is still open, past the newest", async () => {
+        const open = await create({ delivery: tomorrowNine });
+        const over = await create();
+        await cancelCampaign(over.id, context);
+        for (let index = 1; index <= listedCampaigns; index += 1) {
+            now = new Date(start.getTime() + index);
+            const { id } = await create();
+            await cancelCampaign(id, context);
+        }
+
+        const ids = (await listCampaigns(context)).map(({ id }) => id);
+
+        expect(ids).toHaveLength(listedCampaigns + 1);
+        expect(ids.at(-1)).toBe(open.id);
+        expect(ids).not.toContain(over.id);
+    });
+
+    it("leaves out one it cannot read, and is empty without any", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        expect(await listCampaigns(context)).toEqual([]);
+        const damaged = await create();
+        const { id } = await create();
+        redis.hashes.get(`notification:${damaged.id}`)?.set("definition", "{}");
+
+        expect((await listCampaigns(context)).map((each) => each.id)).toEqual([id]);
+    });
+});
+
+describe("countAudience", () => {
+    it.each([
+        [{ kind: "everyone" }, 3],
+        [{ kind: "filtered", topics: ["news"] }, 2],
+        [{ kind: "filtered", topics: ["news", "new-networks"] }, 3],
+        [{ kind: "filtered", topics: ["news"], networks: ["be", "ret"] }, 1],
+        [{ kind: "filtered", locales: ["nl"] }, 1],
+        [{ kind: "filtered", topics: ["upcoming:de"] }, 0],
+    ])("counts who %j would reach", async (audience, total) => {
+        // Asked for nothing, so never counted.
+        await register({ deviceToken: "d".repeat(64), topics: [] });
+        const parsed = campaignAudienceSchema.parse(audience);
+
+        expect((await countAudience(parsed, context)).total).toBe(total);
+
+        const { id } = await create({ audience: parsed });
+        await send(id, start.getTime());
+        expect(pushes).toHaveLength(total);
+    });
+
+    it("counts per time zone", async () => {
+        await register({ deviceToken: "d".repeat(64) });
+
+        expect((await countAudience({ kind: "everyone" }, context)).zones).toEqual([
+            { zone: "America/New_York", devices: 1 },
+            { zone: "Asia/Tokyo", devices: 1 },
+            { zone: "Europe/Amsterdam", devices: 2 },
+        ]);
+    });
+
+    it("counts a large audience in batches", async () => {
+        const known = redis.hashes.get(`device:${tokens.amsterdam}`);
+        const devices = redis.sets.get("devices:production");
+        if (known == null || devices == null) {
+            throw new Error("the device is not stored");
+        }
+        for (let index = 0; index < countBatchSize; index += 1) {
+            const token = index.toString(16).padStart(64, "0");
+            redis.hashes.set(`device:${token}`, known);
+            devices.add(token);
+        }
+        const before = redis.evals;
+
+        const { total, zones } = await countAudience({ kind: "everyone" }, context);
+
+        expect(total).toBe(countBatchSize + 3);
+        expect(zones).toContainEqual({
+            zone: "Europe/Amsterdam",
+            devices: countBatchSize + 1,
+        });
+        // The tokens, then two batches.
+        expect(redis.evals - before).toBe(3);
+    });
+});
+
+describe("sendTestNotification", () => {
+    const test: TestNotificationInput = {
+        deviceToken: "E".repeat(64),
+        environment: "development",
+        locale: "nl",
+        content: input().content,
+        link: "/ret",
+    };
+
+    it("sends one device the campaign's own payload and keeps nothing", async () => {
+        const before = redis.keys();
+
+        expect(await sendTestNotification(test, context)).toEqual({
+            outcome: "sent",
+        });
+
+        expect(pushes).toHaveLength(1);
+        expect(pushes[0]).toMatchObject({
+            deviceToken: "e".repeat(64),
+            environment: "development",
+            payload: {
+                aps: { alert: { title: "Hallo", body: "Een nieuw netwerk" } },
+                link: "/ret",
+            },
+        });
+        expect(redis.keys()).toEqual(before);
+    });
+
+    it("uses the environment a known device registered with", async () => {
+        await sendTestNotification(
+            { ...test, deviceToken: tokens.amsterdam },
+            context,
+        );
+
+        expect(pushes[0]?.environment).toBe("production");
+    });
+
+    it("says why APNs refused it", async () => {
+        answer = () => ({ outcome: "invalid-token", reason: "BadDeviceToken" });
+        expect(await sendTestNotification(test, context)).toEqual({
+            outcome: "invalid-token",
+            reason: "BadDeviceToken",
+        });
+
+        answer = () => busy;
+        expect(await sendTestNotification(test, context)).toEqual({
+            outcome: "failed",
+            reason: "ServiceUnavailable",
+        });
     });
 });
 
