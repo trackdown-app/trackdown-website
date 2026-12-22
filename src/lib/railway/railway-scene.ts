@@ -143,7 +143,8 @@ export function createRailwayScene(
 
     let size = options.size;
     let open = false;
-    let started = false;
+    /** The puzzle on the table, or `null` before the first. */
+    let puzzle: string | null = null;
     /** The pointer the camera leans towards, and where it leans now. */
     const pointer = { x: 0, y: 0 };
     const lean = { x: 0, y: 0 };
@@ -381,7 +382,6 @@ export function createRailwayScene(
 
     /** The one movement of its own: the railway is set out as the page opens. */
     function setOut() {
-        started = true;
         timeline.add({
             duration: 800,
             ease: easeOut,
@@ -410,7 +410,15 @@ export function createRailwayScene(
     }
 
     function setState(state: RailwayState) {
-        const first = !started;
+        const first = puzzle == null;
+        // Another puzzle's guesses are kept ones, so they are simply there.
+        const atRest = puzzle !== state.puzzle;
+        puzzle = state.puzzle;
+        if (atRest) {
+            // Nothing of the last puzzle moves on into this one: a crate still
+            // lifting would end up hidden.
+            timeline.finishAll();
+        }
         const kept = new Set(state.trips.map((trip) => trip.key));
         for (const [key, group] of trips) {
             if (!kept.has(key)) {
@@ -429,7 +437,7 @@ export function createRailwayScene(
                 // a guess can name a change on an earlier one.
                 dispose(earlier);
             }
-            addTrip(trip, !first && earlier == null).userData["plan"] = plan;
+            addTrip(trip, !atRest && earlier == null).userData["plan"] = plan;
         }
         for (const gantry of [...gantries.children]) {
             dispose(gantry);
@@ -443,7 +451,7 @@ export function createRailwayScene(
             setOut();
         }
         if (state.open && !open) {
-            openCrate(!first, state.won);
+            openCrate(!atRest, state.won);
         } else if (!state.open && open) {
             // Another puzzle: the crate is back on.
             open = false;
@@ -457,6 +465,11 @@ export function createRailwayScene(
 
     setDark(options.dark);
     setSize(options.size);
+
+    // The browser may take the context away, from a tab in the background for
+    // one. three.js sets itself up again when it is back, in a listener added
+    // before this one, but draws nothing.
+    canvas.addEventListener("webglcontextrestored", invalidate);
 
     return {
         setSize,

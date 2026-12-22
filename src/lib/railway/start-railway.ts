@@ -39,6 +39,28 @@ function whenIdle(task: () => void): () => void {
 }
 
 /**
+ * Calls `onChange` when the page's pixels get another density, as on a move to
+ * another screen; the answer stops it. A query matches one density only, so
+ * each change asks for the next.
+ */
+function watchPixelRatio(onChange: () => void): () => void {
+    let query: MediaQueryList | null = null;
+    function changed() {
+        watch();
+        onChange();
+    }
+    function watch() {
+        query?.removeEventListener("change", changed);
+        query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+        query.addEventListener("change", changed);
+    }
+    watch();
+    return () => {
+        query?.removeEventListener("change", changed);
+    };
+}
+
+/**
  * Puts the model railway in `host` (docs/railway.md#the-worker): once the
  * page is idle, a canvas handed over to the worker that draws it, kept up to
  * date with the host's size, the theme, the motion preference and the
@@ -120,10 +142,13 @@ export function startRailway(
             [offscreen],
         );
 
-        const resize = new ResizeObserver(() => {
+        function sendSize() {
             send({ type: "size", size: measure() });
-        });
+        }
+        const resize = new ResizeObserver(sendSize);
         resize.observe(host);
+        // A move to another screen need not change the size in CSS pixels.
+        const unwatchPixelRatio = watchPixelRatio(sendSize);
 
         function onMotion() {
             send({ type: "motion", reduced: motion.matches });
@@ -148,7 +173,15 @@ export function startRailway(
                 y: inside ? ((event.clientY - box.top) / box.height) * 2 - 1 : 0,
             });
         }
+        /** The mouse left the window, so the table turns back. */
+        function onPointerGone(event: PointerEvent) {
+            if (event.pointerType === "mouse") {
+                send({ type: "pointer", x: 0, y: 0 });
+            }
+        }
         window.addEventListener("pointermove", onPointer, { passive: true });
+        const root = document.documentElement;
+        root.addEventListener("pointerleave", onPointerGone);
 
         cleanups.push(
             () => {
@@ -157,9 +190,11 @@ export function startRailway(
             () => {
                 motion.removeEventListener("change", onMotion);
             },
+            unwatchPixelRatio,
             unsubscribeTheme,
             () => {
                 window.removeEventListener("pointermove", onPointer);
+                root.removeEventListener("pointerleave", onPointerGone);
             },
         );
     }

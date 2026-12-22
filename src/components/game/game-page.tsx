@@ -156,6 +156,7 @@ export function GamePage({
                 railway={
                     <RailwayView
                         network={puzzle.network}
+                        number={puzzle.number}
                         guesses={game.guesses}
                         status={game.status}
                         className={heroRailway}

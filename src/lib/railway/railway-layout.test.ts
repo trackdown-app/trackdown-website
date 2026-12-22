@@ -91,19 +91,35 @@ describe("railwayTrips", () => {
 
 describe("railwayState", () => {
     it("keeps the crate on, and stands a gantry at each half hour", () => {
-        const state = railwayState("nl", [direct("mt", 90)], "playing");
+        const state = railwayState("nl", 3, [direct("mt", 90)], "playing");
 
         expect(state.open).toBe(false);
         expect(state.gantries).toHaveLength(4);
-        expect(state.gantries[0]).toBeCloseTo(boardLength / 5);
+        expect(state.gantries[0]).toBeCloseTo(portalGap + boardLength / 5);
+    });
+
+    it("starts a trip of half an hour right at the first gantry", () => {
+        const state = railwayState("nl", 3, [direct("ut", 30)], "playing");
+
+        expect(state.trips[0]?.start).toBeCloseTo(-(state.gantries[0] ?? 0));
+    });
+
+    it("tells every network's every puzzle apart", () => {
+        const puzzles = [
+            railwayState("nl", 3, [], "playing"),
+            railwayState("nl", 4, [], "playing"),
+            railwayState("ret", 3, [], "playing"),
+        ].map((state) => state.puzzle);
+
+        expect(new Set(puzzles).size).toBe(3);
     });
 
     it("lifts the crate once the game is over, and celebrates only a win", () => {
-        expect(railwayState("nl", [found], "won")).toMatchObject({
+        expect(railwayState("nl", 3, [found], "won")).toMatchObject({
             open: true,
             won: true,
         });
-        expect(railwayState("nl", [direct("mt", 90)], "lost")).toMatchObject({
+        expect(railwayState("nl", 3, [direct("mt", 90)], "lost")).toMatchObject({
             open: true,
             won: false,
         });

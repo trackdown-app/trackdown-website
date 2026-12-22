@@ -2,9 +2,11 @@ import type { RailwayTrip } from "@/lib/railway/railway-layout";
 
 /** What the railway shows: the page works it out, the worker draws it. */
 export type RailwayState = {
+    /** Which game this is: another one is set out at rest, not played again. */
+    puzzle: string;
     /** The guesses' trips, oldest first (`railwayTrips`). */
     trips: RailwayTrip[];
-    /** Where the time gantries stand, as distances from the crate. */
+    /** Where the time gantries stand, as distances from the crate's front. */
     gantries: number[];
     /** The game is over: the crate is off the station. */
     open: boolean;

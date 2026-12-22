@@ -27,6 +27,8 @@ export function HowToPlayPage() {
             railway={
                 <RailwayView
                     network="nl"
+                    // The example is no puzzle's; numbers start at 1.
+                    number={0}
                     guesses={exampleGuesses}
                     status="playing"
                     className={heroRailway}

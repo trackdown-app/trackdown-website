@@ -16,7 +16,7 @@ The game is played out on a 3D model railway in the hero of the game page ([game
 - **A ride** is a bed in its line's colour with a train on it, in `line-1`, `line-2` and `line-3` in the order of the changes, as on the trip line.
 - **A change** is a round platform between two rides, with a "?" while its station is unknown.
 - **The guess** is the dot where the trip starts.
-- **The gantries** stand at the time grid's marks (`gridMarks`).
+- **The gantries** stand at the time grid's marks (`gridMarks`), measured from where the trips end.
 - **The correct guess** has no trip. Its station is the one in the crate.
 
 A ride or change too short to see gets a least length, so the railway is approximate; the guess list below it is the exact reading.
@@ -28,15 +28,16 @@ A ride or change too short to see gets a least length, so the railway is approxi
 | The page opens | The tracks run out, the crate drops on and the trees and houses pop up, once, in about 1.5s. Kept guesses are simply there. |
 | A guess | Its trains leave the dot one after the other and the platforms rise as they pass, 0.7 to 2.3s with the trip's length. |
 | The game is over | The crate tugs, lifts and flies off, and the station's clock tower rises. Only a win throws paper. |
-| A mouse moves over the page | The table turns a few degrees with it. Not for touch. |
+| Another network or puzzle | Nothing. What was still moving ends at once, and the other game is simply there: its trains are not sent again and a finished one is not celebrated twice. `RailwayState.puzzle` tells the games apart. |
+| A mouse moves over the page | The table turns a few degrees with it, and back once the mouse leaves the window. Not for touch. |
 
 Nothing moves on its own after that, and nothing loops. With `prefers-reduced-motion: reduce` every movement jumps to its end (`setStill` in `src/lib/railway/timeline.ts`) and the table does not turn.
 
-A frame is drawn only when something changed; at rest the railway costs nothing. A movement goes on by at most 60ms per frame, so a slow device plays it slower rather than skipping it.
+A frame is drawn only when something changed; at rest the railway costs nothing. A movement goes on by at most 60ms per frame, so a slow device plays it slower rather than skipping it. When the browser took the WebGL context away and gives it back (`webglcontextrestored`), one frame is asked for too, or the railway would stay blank.
 
 ## The worker
 
-three.js runs in a web worker (`src/lib/railway/railway.worker.ts`) that draws on an `OffscreenCanvas`, so building the scene never holds up typing a guess. `startRailway` (`src/lib/railway/start-railway.ts`) makes the canvas and the worker once the page has loaded and is idle, and tells it about the host's size, the theme, the motion preference, the pointer and the state (`railway-messages.ts`). The page itself never imports three.js: keep every `import … from "three"` behind the worker.
+three.js runs in a web worker (`src/lib/railway/railway.worker.ts`) that draws on an `OffscreenCanvas`, so building the scene never holds up typing a guess. `startRailway` (`src/lib/railway/start-railway.ts`) makes the canvas and the worker once the page has loaded and is idle, and tells it about the host's size, the screen's pixel density, the theme, the motion preference, the pointer and the state (`railway-messages.ts`). The page itself never imports three.js: keep every `import … from "three"` behind the worker.
 
 The worker asks for WebGL first and imports the scene, and three.js with it, only when it gets it. So a browser that cannot draw the railway downloads its still picture and not three.js. That import needs a module worker, `worker.format: "es"` in `vite.config.ts`. Messages that arrive while the scene loads wait for it.
 
@@ -76,5 +77,6 @@ They are renders of the scene itself, on a transparent ground, 900 pixels wide, 
 
 - `src/lib/railway/railway-layout.test.ts` covers where trips lie: the scale, the least lengths, the colours and the unknown changes.
 - `src/lib/railway/timeline.test.ts` covers the movements' clock and reduced motion.
+- `src/lib/railway/start-railway.test.ts` covers what the page tells the worker when the mouse leaves and the pixel density changes.
 
 The drawing itself has no automated test. Look at it in a browser after changing it, by day and by night, on a phone and on a desktop.

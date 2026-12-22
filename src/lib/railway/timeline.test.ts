@@ -34,6 +34,23 @@ describe("createTimeline", () => {
         expect(timeline.advance(0)).toBe(false);
     });
 
+    it("ends what is moving for another puzzle, and moves what comes after", () => {
+        const timeline = createTimeline();
+        const lifting = vi.fn<(progress: number) => void>();
+        timeline.add({ duration: 200, ease: linear, update: lifting });
+        timeline.advance(0);
+        timeline.finishAll();
+        expect(lifting).toHaveBeenLastCalledWith(1);
+        const calls = lifting.mock.calls.length;
+
+        const next = vi.fn<(progress: number) => void>();
+        timeline.add({ duration: 200, ease: linear, update: next });
+        timeline.advance(100);
+        timeline.advance(200);
+        expect(next).toHaveBeenLastCalledWith(0.5);
+        expect(lifting).toHaveBeenCalledTimes(calls);
+    });
+
     it("ends every easing exactly at its end", () => {
         expect(easeBack(1)).toBe(1);
         expect(easeDrop(1)).toBe(1);

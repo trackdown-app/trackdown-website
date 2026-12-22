@@ -50,6 +50,15 @@ export function createTimeline() {
         tween.update((tween.ease ?? easeInOut)(1));
     }
 
+    /** Puts everything that is moving at its end, now. */
+    function finishAll() {
+        const current = running;
+        running = [];
+        for (const { tween } of current) {
+            finish(tween);
+        }
+    }
+
     return {
         add(tween: Tween) {
             if (still) {
@@ -78,13 +87,11 @@ export function createTimeline() {
             running = [...unfinished, ...running];
             return running.length > 0;
         },
+        finishAll,
         setStill(value: boolean) {
             still = value;
             if (value) {
-                for (const { tween } of running) {
-                    finish(tween);
-                }
-                running = [];
+                finishAll();
             }
         },
     };

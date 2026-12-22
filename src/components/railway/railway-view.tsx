@@ -26,6 +26,8 @@ const stationStill: Still = {
 type RailwayViewProps = {
     /** The network played, whose board scale the tracks use. */
     network: NetworkId;
+    /** The puzzle's number: another puzzle's guesses are not played again. */
+    number: number;
     /** The guesses so far, oldest first, as the guess list gets them. */
     guesses: readonly ListedGuess[];
     status: GameStatus;
@@ -42,6 +44,7 @@ type RailwayViewProps = {
  */
 export function RailwayView({
     network,
+    number,
     guesses,
     status,
     className,
@@ -49,8 +52,8 @@ export function RailwayView({
     const hostRef = useRef<HTMLDivElement>(null);
     const [failed, setFailed] = useState(false);
     const state = useMemo(
-        () => railwayState(network, guesses, status),
-        [network, guesses, status],
+        () => railwayState(network, number, guesses, status),
+        [network, number, guesses, status],
     );
     const stateRef = useRef(state);
     const railwayRef = useRef<ReturnType<typeof startRailway> | null>(null);
