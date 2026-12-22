@@ -31,7 +31,7 @@ Both halves of the header wrap. At phone width the language switch drops below t
 
 Every page opens with its title on the hero ground, straight below the header. `PageHero` (`src/components/layout/page-hero.tsx`) is the plain one: an optional line above the title (a date, an error's status), the `h1`, an optional lead, and whatever follows it. The archive, About, Privacy, Terms, the admin area and the error pages use it. The game and How to play have the model railway in theirs, laid out by `src/components/game/hero-layout.ts` ([game.md](game.md#the-hero)).
 
-A page renders its hero as the first thing in `main`, at full width, and puts the rest in `shellContainer` below it.
+A page renders its hero as the first thing in `main`, at full width, and puts the rest in `shellContainer` below it. On the game and How to play `RailwayStage` does both ([railway.md](railway.md#the-stage)).
 
 ## Footer
 

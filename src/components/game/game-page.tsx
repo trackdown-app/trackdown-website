@@ -1,19 +1,14 @@
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { cn } from "@/lib/utils";
-import { shellContainer } from "@/components/layout/shell-container";
 import { GameOverDetails } from "@/components/game/game-over-details";
 import { GameOverHero } from "@/components/game/game-over-hero";
 import { GameProgress } from "@/components/game/game-progress";
 import { GuessList } from "@/components/game/guess-list";
-import {
-    heroActions,
-    heroGround,
-    heroRailway,
-    heroTitle,
-} from "@/components/game/hero-layout";
+import { heroActions, heroRailway, heroTitle } from "@/components/game/hero-layout";
 import { StationSearch } from "@/components/game/station-search";
+import { RailwayStage } from "@/components/railway/railway-stage";
 import { RailwayView } from "@/components/railway/railway-view";
 import { puzzleDateLabel } from "@/lib/game/puzzle-date-label";
 import type { GameStore } from "@/lib/game/game-store";
@@ -75,91 +70,100 @@ export function GamePage({
         </p>
     );
 
-    return (
-        <main className="flex flex-col pb-16">
-            <div className={heroGround}>
-                {game.status === "playing" ? (
-                    <>
-                        <div className={heroTitle}>
-                            {dateLine}
-                            <h1 className="max-w-[7em] font-condensed text-[clamp(48px,7.4vw,104px)] leading-[0.88] font-extrabold tracking-[-0.015em] max-lg:max-w-none">
-                                {archive
-                                    ? m["game.archiveTitle"]()
-                                    : m["game.title"]()}
-                            </h1>
-                        </div>
-                        <div className={heroActions}>
-                            <div className="lg:max-w-[520px]">
-                                <StationSearch
-                                    stations={stations}
-                                    guessed={guessed}
-                                    guessNumber={game.guesses.length + 1}
-                                    maxGuesses={puzzle.maxGuesses}
-                                    onGuess={(station) => {
-                                        game.guess(station.code);
-                                    }}
-                                />
-                                {game.isError && (
-                                    <p
-                                        role="alert"
-                                        className="mt-3 text-base font-medium text-destructive"
-                                    >
-                                        {m["game.guessFailed"]()}
-                                    </p>
-                                )}
-                            </div>
-                            <p className="mt-4 max-w-[30em] text-lg leading-normal text-muted-foreground lg:max-w-[19em]">
-                                {m["game.intro"]()}
+    const hero =
+        game.status === "playing" ? (
+            <>
+                <div className={heroTitle}>
+                    {dateLine}
+                    <h1 className="max-w-[7em] font-condensed text-[clamp(48px,7.4vw,104px)] leading-[0.88] font-extrabold tracking-[-0.015em] max-lg:max-w-none">
+                        {archive ? m["game.archiveTitle"]() : m["game.title"]()}
+                    </h1>
+                </div>
+                <div className={heroActions}>
+                    <div className="lg:max-w-[520px]">
+                        <StationSearch
+                            stations={stations}
+                            guessed={guessed}
+                            guessNumber={game.guesses.length + 1}
+                            maxGuesses={puzzle.maxGuesses}
+                            onGuess={(station) => {
+                                game.guess(station.code);
+                            }}
+                        />
+                        {game.isError && (
+                            <p
+                                role="alert"
+                                className="mt-3 text-base font-medium text-destructive"
+                            >
+                                {m["game.guessFailed"]()}
                             </p>
-                        </div>
-                    </>
-                ) : (
-                    <GameOverHero
-                        puzzle={puzzle}
-                        dateLine={dateLine}
-                        archive={archive}
-                        stations={stations}
-                        guesses={game.guesses}
+                        )}
+                    </div>
+                    <p className="mt-4 max-w-[30em] text-lg leading-normal text-muted-foreground lg:max-w-[19em]">
+                        {m["game.intro"]()}
+                    </p>
+                </div>
+            </>
+        ) : (
+            <GameOverHero
+                puzzle={puzzle}
+                dateLine={dateLine}
+                archive={archive}
+                stations={stations}
+                guesses={game.guesses}
+                status={game.status}
+                enteringGuess={game.lastAnswer?.guess}
+                shareTarget={shareTarget}
+            />
+        );
+
+    let content: ReactNode = null;
+    if (game.status !== "playing") {
+        content = (
+            <GameOverDetails
+                puzzle={puzzle}
+                stations={stations}
+                guesses={game.guesses}
+                status={game.status}
+                enteringGuess={game.lastAnswer?.guess}
+                store={store}
+            />
+        );
+    } else if (game.guesses.length > 0) {
+        content = (
+            <GuessList
+                network={puzzle.network}
+                guesses={game.guesses}
+                stations={stations}
+                enteringGuess={game.lastAnswer?.guess}
+                progress={
+                    <GameProgress
+                        guessCount={game.guesses.length}
+                        maxGuesses={puzzle.maxGuesses}
                         status={game.status}
-                        enteringGuess={game.lastAnswer?.guess}
-                        shareTarget={shareTarget}
                     />
-                )}
-                {/* The same railway before and after the last guess, so the
-                    crate can lift. */}
-                <RailwayView
-                    network={puzzle.network}
-                    guesses={game.guesses}
-                    status={game.status}
-                    className={heroRailway}
-                />
-            </div>
-            <div className={cn(shellContainer, "pt-10")}>
-                {game.status === "playing" ? (
-                    <GuessList
+                }
+            />
+        );
+    }
+
+    return (
+        <>
+            <RailwayStage
+                hero={hero}
+                // The same railway before and after the last guess, so the
+                // crate can lift.
+                railway={
+                    <RailwayView
                         network={puzzle.network}
                         guesses={game.guesses}
-                        stations={stations}
-                        enteringGuess={game.lastAnswer?.guess}
-                        progress={
-                            <GameProgress
-                                guessCount={game.guesses.length}
-                                maxGuesses={puzzle.maxGuesses}
-                                status={game.status}
-                            />
-                        }
-                    />
-                ) : (
-                    <GameOverDetails
-                        puzzle={puzzle}
-                        stations={stations}
-                        guesses={game.guesses}
                         status={game.status}
-                        enteringGuess={game.lastAnswer?.guess}
-                        store={store}
+                        className={heroRailway}
                     />
-                )}
-            </div>
+                }
+            >
+                {content}
+            </RailwayStage>
             {/* Reads out each guess made on this page, not the kept ones a
                 reload shows. */}
             <p aria-live="polite" className="sr-only">
@@ -167,6 +171,6 @@ export function GamePage({
                     ? ""
                     : spokenGuess(game.lastAnswer, game.guesses.length, names)}
             </p>
-        </main>
+        </>
     );
 }

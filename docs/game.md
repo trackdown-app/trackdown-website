@@ -15,6 +15,8 @@ The top of the page, on the hero ground ([design-system.md](design-system.md#the
 - **On a phone** they stand below each other: the question, the railway across the whole width, the search.
 - **From 1024px** the railway fills the whole hero, up behind the header, and the text lies at the left in the shell's column. The railway fades out behind the header, so the crate never covers its links.
 
+The railway stays in place while the page scrolls, and what is below it slides over it on frosted glass ([railway.md](railway.md#the-stage)).
+
 `RailwayView` stays mounted when the game ends, so the crate can lift over the answer.
 
 - **The day.** "Friday 6 November, puzzle 142" / "Vrijdag 6 november, puzzel 142", in muted 16px. `puzzleDateLabel` (`src/lib/game/puzzle-date-label.ts`) names the puzzle's `date` in the page's locale, read in UTC, so it never shifts with the reader's time zone.

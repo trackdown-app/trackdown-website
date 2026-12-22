@@ -44,6 +44,16 @@ The worker is a script of the site's own, so the Content-Security-Policy's `scri
 
 Once the first state is set, the host carries `data-railway="ready"`.
 
+## The stage
+
+The railway stays where it is while the page scrolls, and the guesses slide over it on a pane of frosted glass. `RailwayStage` (`src/components/railway/railway-stage.tsx`) is the `main` of both pages that have the railway: a grid of one column (`.railway-stage` in `src/styles.css`) with the railway `position: sticky` at the top of the screen. There is no scroll script. The title, and on a desktop the search, scroll away as on any page, so nothing is ever hidden behind something that stays.
+
+- **On a phone** the glass starts right below the railway and carries the search, the buttons and everything after them.
+- **From 1024px** it carries what is below the hero, across the whole page. Before the first guess there is nothing there, and no glass.
+- **From 1200px** it is a pane of 1160px, 64px wider than the text on each side, with the railway in clear view beside it.
+
+`.railway-glass` is `bg` at 80% (`--td-glass`) over a blur of 22px. Text on it passes its contrast over any colour at all, which `src/lib/theme-contrast.test.ts` checks; do not make it thinner without that test. By night `--td-glass-light` brightens what shines through, or the dark models would not show. A browser without `backdrop-filter` and a reader who asks for less transparency (`prefers-reduced-transparency: reduce`) get plain `bg`.
+
 ## The camera
 
 `placeCamera` in `src/lib/railway/railway-scene.ts` keeps the crate and the longest trip in view at any size. On a phone the railway takes the whole width below the title. From 1024px it fills the hero behind the text and takes the right 68% of the width, up to a page of 1440px, and stays below the header. `src/components/game/hero-layout.ts` is the page's side of the same agreement; change them together.

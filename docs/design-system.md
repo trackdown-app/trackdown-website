@@ -45,6 +45,10 @@ The suggestion list's shadow is `shadow-popover` (`0 16px 40px`, ink at 14% in l
 <p className="text-[#4B4870]">…</p>
 ```
 
+### The glass
+
+`.railway-glass` is the one translucent ground: `bg` at 80% (`--td-glass`) over the blurred model railway, on the game and How to play ([railway.md](railway.md#the-stage)). Use it only over the railway. Panels elsewhere are `surface` or `soft`.
+
 ### The three line colours are for trips only
 
 `line-1`, `line-2` and `line-3` colour the train segments of a trip, in order of the changes. They are not status, brand or decoration colours. The one exception is the logo, which the design draws in `line-1` and `line-2`.
@@ -61,7 +65,7 @@ The `dark:` variant uses `data-theme="dark"`; a component rarely needs it becaus
 
 ### Contrast
 
-Every text colour passes 4.5:1 on every ground the design sets it on, in both modes. `src/lib/theme-contrast.test.ts` reads the values from `src/styles.css` and fails `bun run test` if a pair drops below that. The pairs are ink, muted, line 1 and the error red on bg, surface and soft, on-line on each line, on-action on action, bg on ink ("Today" in the archive), ink and hero-muted on hero and hero-soft, the error red on hero, and hero on ink (the `NL` chip). A new text colour, or a new ground for one, goes into that list.
+Every text colour passes 4.5:1 on every ground the design sets it on, in both modes. `src/lib/theme-contrast.test.ts` reads the values from `src/styles.css` and fails `bun run test` if a pair drops below that. The pairs are ink, muted, line 1 and the error red on bg, surface and soft, on-line on each line, on-action on action, bg on ink ("Today" in the archive), ink and hero-muted on hero and hero-soft, the error red on hero, and hero on ink (the `NL` chip). Ink, muted, hero-muted and the error red are also checked on [the glass](#the-glass) with black and with white behind it, the worst it can lie over, and the focus ring there at 3:1. A new text colour, or a new ground for one, goes into that list.
 
 The lowest pairs are on-line on `line-3` and the error red on hero in light (5.0:1), and line 1 on `soft` in dark (5.9:1).
 

@@ -55,7 +55,42 @@ const textPairs: [text: string, ground: string][] = [
     ["hero", "ink"],
 ];
 
+/** What is on the glass over the railway, and the contrast it needs there. */
+const onGlass: [colour: string, least: number][] = [
+    ["ink", 4.5],
+    ["muted", 4.5],
+    ["hero-muted", 4.5],
+    ["danger", 4.5],
+    // The focus ring.
+    ["line-1", 3],
+];
+
+/** `bg` painted over `behind` as thickly as `.railway-glass` does it. */
+function glassOver(bg: string, behind: string): string {
+    const paint = Number(/--td-glass:\s*(\d+)%;/.exec(css)?.[1]) / 100;
+    const channels = [1, 3, 5].map((i) => {
+        const [front, back] = [bg, behind].map((hex) =>
+            parseInt(hex.slice(i, i + 2), 16),
+        );
+        return Math.round((front ?? 0) * paint + (back ?? 0) * (1 - paint))
+            .toString(16)
+            .padStart(2, "0");
+    });
+    return `#${channels.join("")}`;
+}
+
 describe.each(Object.entries(modes))("%s theme", (_mode, tokens) => {
+    // The blur can bring any colour behind the text, so the worst ones count.
+    it.each(onGlass)("%s on the glass passes %s:1 over anything", (name, least) => {
+        for (const behind of ["#000000", "#ffffff"]) {
+            const ground = glassOver(tokens.get("bg") ?? "", behind);
+            expect(
+                contrast(tokens.get(name) ?? "", ground),
+                behind,
+            ).toBeGreaterThanOrEqual(least);
+        }
+    });
+
     it("declares every token as a hex colour", () => {
         const names = new Set(textPairs.flat());
         for (const name of names) {

@@ -142,6 +142,10 @@
     --td-hero-muted: #3d3560;
     --td-hero-soft: #ffdc7a;
     --td-hero-rule: #a87a00;
+    /* How much of the glass over the railway is `bg`, in both themes. */
+    --td-glass: 80%;
+    /* How bright what is behind the glass shines through; more by night. */
+    --td-glass-light: 1;
     /* An error red that passes 4.5:1 on hero, bg, surface and soft. */
     --td-danger: #a01c12;
 
@@ -190,6 +194,7 @@
     --td-hero-muted: #c5c0f0;
     --td-hero-soft: #352b92;
     --td-hero-rule: #6a60c4;
+    --td-glass-light: 1.35;
     --td-danger: #ff9c8e;
 }
 
@@ -217,6 +222,7 @@
         --td-hero-muted: #c5c0f0;
         --td-hero-soft: #352b92;
         --td-hero-rule: #6a60c4;
+        --td-glass-light: 1.35;
         --td-danger: #ff9c8e;
     }
 }
@@ -305,6 +311,51 @@
     }
 
     /*
+     * A page with the model railway (docs/railway.md#the-stage): one column on
+     * the hero ground. The rows are the title, the railway on a phone, the
+     * controls and the content.
+     */
+    .railway-stage {
+        display: grid;
+        grid-template: auto min(84vw, 520px) auto auto / minmax(0, 1fr);
+        background-color: var(--td-hero);
+
+        @media (width >= 64rem) {
+            grid-template-rows: auto 0 1fr auto;
+        }
+    }
+
+    /*
+     * The frosted glass that slides over the railway. `--td-glass` is how much
+     * of it is paint: enough that text on it stays readable whatever is behind
+     * (`src/lib/theme-contrast.test.ts`).
+     */
+    .railway-glass {
+        background-color: var(--td-bg);
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / 0.35),
+            0 -12px 48px var(--td-shadow);
+
+        @supports (backdrop-filter: blur(1px)) or
+            (-webkit-backdrop-filter: blur(1px)) {
+            background-color: color-mix(
+                in srgb,
+                var(--td-bg) var(--td-glass),
+                transparent
+            );
+            -webkit-backdrop-filter: blur(22px) saturate(1.7)
+                brightness(var(--td-glass-light));
+            backdrop-filter: blur(22px) saturate(1.7)
+                brightness(var(--td-glass-light));
+        }
+        @media (prefers-reduced-transparency: reduce) {
+            background-color: var(--td-bg);
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+        }
+    }
+
+    /*
      * The railway's still picture, where the browser cannot draw the live one
      * (docs/railway.md#the-still-picture): in the same place at the same size
      * as the scene, so from `lg` below the header and in the right 68%.
@@ -317,7 +368,9 @@
         }
         @media (width >= 64rem) {
             padding: 84px max(0px, (100vw - 1440px) / 2) 0
-                calc(100% - max(0px, (100vw - 1440px) / 2) - min(100vw, 1440px) * 0.68);
+                calc(
+                    100% - max(0px, (100vw - 1440px) / 2) - min(100vw, 1440px) * 0.68
+                );
         }
     }
 }
