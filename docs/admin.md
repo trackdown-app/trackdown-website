@@ -1,6 +1,6 @@
 # Admin area
 
-The admin area is for the site's maintainers: today a page that says who is signed in, and an admin API under `/api/admin/*` that later work (push notification campaigns) builds on. Maintainers sign in with GitHub and are let in by their GitHub user ID. The code is in `src/lib/admin/`.
+The admin area is for the site's maintainers: a page that says who is signed in, a page to send and follow [push notifications](#notifications), and an admin API under `/api/admin/*`. Maintainers sign in with GitHub and are let in by their GitHub user ID. The code is in `src/lib/admin/`.
 
 ## When it is on
 
@@ -52,6 +52,10 @@ A call is an admin's when it carries:
 | Operation                | What it answers                                                                                                                                                      |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/admin/session` | Who the API takes the caller for: `{ "admin": { "kind": "token" } }` or `{ "admin": { "kind": "session", "githubId", "login", "dev" } }`. Any other method is `405`. |
+| `GET /api/admin/notifications` | `{ "notifications": [ … ] }`: the 50 newest [campaigns](push.md#campaigns) and any older one still open, newest first, each with its `status`, `sentCount`, `failedCount` and `slots`. |
+| `POST /api/admin/notifications` | Makes a campaign from `{ content, audience, link, delivery }` ([push.md](push.md#campaigns)) and answers it. `createdBy` is the GitHub login, or `admin token`. |
+| `DELETE /api/admin/notifications/{id}` | Cancels it and answers the campaign. One already sent stays `sent`, so check the `status`. |
+| `POST /api/admin/notifications/test` | Sends one device a test ([below](#test-send)) from `{ deviceToken, environment, locale, content, link }`. Answers `{ "outcome": "sent" }`, or `invalid-token` or `failed` with APNs' `reason`. |
 | Any other path           | `not_found`, once the caller is an admin; `401` before that.                                                                                                         |
 
 Every answer is `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
@@ -66,6 +70,27 @@ curl -H "Authorization: Bearer $TRACKDOWN_ADMIN_TOKEN" https://www.trackdown.nl/
 
 Neither the page nor the sign-in routes are indexed or kept: the page carries `<meta name="robots" content="noindex, nofollow">`, and it and every sign-in answer send `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-store`. None of them is in the sitemap ([seo.md](seo.md#sitemap)).
 
+## Notifications
+
+`/admin/notifications` (`src/routes/admin/notifications.tsx`, `src/components/admin/notifications-page.tsx`) makes push campaigns and follows them. What a campaign is and how it is sent is in [push.md](push.md#campaigns). Anyone not signed in is sent to `/admin`. Like `/admin`, it is in English, never indexed and never kept.
+
+- **Text**: a tab per language. English is required; a language left empty gets the English text, and one with only a title or only a message is refused.
+- **Audience**: everyone with a topic on, or only the devices that match the topics, networks and languages picked. It shows how many devices match right now (`countAudience`, the same match the sender makes), counted 0.3 seconds after the last choice and again every minute.
+- **Link**: a path on the site.
+- **Delivery**: now, at a date and time in Amsterdam, or at a local time on each device. Amsterdam's time is read on Amsterdam's clock, whatever the browser's. A local time shows its moments around the world in Amsterdam time, those with a matching device first. A moment that has passed is marked, with what happens there: left out, or sent right away.
+- **Sending** asks for confirmation first, with the text, the number of devices and the moment. When the answer is an error or lost, the dialog says to look at the list before trying again.
+- **The list** has what is still to be sent, with a **Cancel** button that asks first, and what is sent or cancelled, each with its counts. It is read again every 15 seconds while anything is open. A `draft` less than 6 minutes old is "Being made" and counts as open, as it may still go out (`isOpenCampaign`); an older one is "Not finished": making it failed, and it is never sent.
+
+What the form makes of its fields, and what is wrong with them, is in `src/lib/admin/compose-fields.ts`; the wording in `src/lib/admin/campaign-text.ts`. A refused form opens the tab of the first wrong field and focuses it.
+
+### Test send
+
+**Send a test** sends the open tab's text and the link to one device, just as a campaign would, without keeping or counting anything. The device token is saved in this browser's `localStorage` (`trackdown:admin:test-device:v1`), never on the server. A token the device store knows goes to the APNs environment it registered with; the choice of build counts only for one it does not know. The wrong environment answers `BadDeviceToken`, which would drop a good device from the store.
+
+### The page's server functions
+
+The page calls the server functions in `src/lib/admin/notifications.functions.ts`, not the REST routes ([data-loading.md](data-loading.md)); both use the services in `src/lib/push/campaigns.ts`. `adminGuardMiddleware` (`src/lib/admin/admin-fn-guard.ts`) checks the session on every call, before the input is read, and shares the admin API's rate limit. The bearer token does not work there.
+
 ## Local development
 
 There are two ways in on a development server:
@@ -79,6 +104,8 @@ There are two ways in on a development server:
 
 - **Real GitHub sign-in.** With the optional `Trackdown admin (dev)` OAuth app, whose callback is `http://localhost:3000/admin/auth/callback`, set its client ID and secret, your GitHub ID in `TRACKDOWN_ADMIN_GITHUB_IDS`, and a development Redis in `UPSTASH_REDIS_REST_*`, and leave `TRACKDOWN_ADMIN_DEV_LOGIN` unset. GitHub allows one callback host per OAuth app, so the production app cannot be used locally.
 
+With the development sign-in and no Redis, `/admin/notifications` opens but says push notifications are not available. It needs a development Redis for the list and the counts, and the APNs and QStash variables to send ([push.md](push.md#configuration)).
+
 Your GitHub user ID is `id` in `https://api.github.com/users/<login>`.
 
 ## Privacy
@@ -90,3 +117,8 @@ Only maintainers who sign in get the admin cookies, and Redis holds only their o
 - `src/lib/admin/admin-session.test.ts`: the cookie's attributes (also with `VERCEL_ENV=development`), `session:{id}` and its seven-day TTL, expiry, revocation when an ID leaves the allowlist, allowlist IDs past the safe integer range, and the development session turning off.
 - `src/lib/admin/admin-sign-in.test.ts`: the authorize URL's state and PKCE challenge, the callback's allowlist with GitHub's endpoints stubbed, a mismatched state, a refused code, a Redis failure, a sign-in started on another Production host, the rate limit, sign-out and a failed sign-out, and the development sign-in refused in Production.
 - `src/lib/admin/admin-api.test.ts`: bearer auth (right, wrong, another scheme, unset token), the session cookie, refusals logged once a minute, cross-origin calls, off without a store, and `405`.
+- `src/lib/admin/admin-notifications-api.test.ts`: a campaign made, listed and cancelled over REST, who made it, the test send, every refusal, and `requireAdminUser`, which guards the server functions.
+- `src/lib/admin/compose-fields.test.ts`: what the form's fields make, Amsterdam's time in winter and summer, each field's error, and the wording.
+- `src/components/admin/notifications-page.test.tsx`: the page with its server functions faked: confirming, a failure, the first wrong field, the audience count, the slot preview, the test send, and cancelling.
+
+The browser checks ([accessibility.md](accessibility.md#the-pages)) do not cover the admin pages: they run a production build, which has no way to sign in.

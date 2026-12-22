@@ -423,6 +423,18 @@ describe("privacy boundaries", () => {
             "http.route": "/api/admin/{operation}",
             "request.kind": "api",
         });
+        for (const [path, route] of [
+            ["/api/admin/notifications", "/api/admin/notifications"],
+            ["/api/admin/notifications/test", "/api/admin/notifications/test"],
+            ["/api/admin/notifications/secret", "/api/admin/notifications/{id}"],
+            ["/en/admin/notifications", "/admin/notifications"],
+        ]) {
+            expect(
+                requestAttributes(new Request(`https://trackdown.test${path}`))[
+                    "http.route"
+                ],
+            ).toBe(route);
+        }
         expect(
             requestAttributes(
                 new Request(

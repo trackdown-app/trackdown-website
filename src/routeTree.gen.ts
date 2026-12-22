@@ -22,6 +22,7 @@ import { Route as NetworkIndexRouteImport } from './routes/$network/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminLogoutRouteImport } from './routes/admin/logout'
+import { Route as AdminNotificationsRouteImport } from './routes/admin/notifications'
 import { Route as NetworkArchiefIndexRouteImport } from './routes/$network/archief/index'
 import { Route as NetworkArchiefNumberRouteImport } from './routes/$network/archief/$number'
 import { Route as AdminAuthCallbackRouteImport } from './routes/admin/auth/callback'
@@ -31,6 +32,9 @@ import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1AttestRouteImport } from './routes/api/v1/attest'
 import { Route as ApiV1MetaRouteImport } from './routes/api/v1/meta'
 import { Route as ApiV1OpenapiDotjsonRouteImport } from './routes/api/v1/openapi[.]json'
+import { Route as ApiAdminNotificationsIndexRouteImport } from './routes/api/admin/notifications/index'
+import { Route as ApiAdminNotificationsIdRouteImport } from './routes/api/admin/notifications/$id'
+import { Route as ApiAdminNotificationsTestRouteImport } from './routes/api/admin/notifications/test'
 import { Route as ApiInternalNotificationsArmRouteImport } from './routes/api/internal/notifications/arm'
 import { Route as ApiV1NetworkStationsRouteImport } from './routes/api/v1/$network/stations'
 import { Route as ApiV1AttestChallengeRouteImport } from './routes/api/v1/attest/challenge'
@@ -106,6 +110,11 @@ const AdminLogoutRoute = AdminLogoutRouteImport.update({
   path: '/admin/logout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminNotificationsRoute = AdminNotificationsRouteImport.update({
+  id: '/admin/notifications',
+  path: '/admin/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NetworkArchiefIndexRoute = NetworkArchiefIndexRouteImport.update({
   id: '/archief/',
   path: '/archief/',
@@ -151,6 +160,23 @@ const ApiV1OpenapiDotjsonRoute = ApiV1OpenapiDotjsonRouteImport.update({
   path: '/api/v1/openapi.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminNotificationsIndexRoute =
+  ApiAdminNotificationsIndexRouteImport.update({
+    id: '/api/admin/notifications/',
+    path: '/api/admin/notifications/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAdminNotificationsIdRoute = ApiAdminNotificationsIdRouteImport.update({
+  id: '/api/admin/notifications/$id',
+  path: '/api/admin/notifications/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminNotificationsTestRoute =
+  ApiAdminNotificationsTestRouteImport.update({
+    id: '/api/admin/notifications/test',
+    path: '/api/admin/notifications/test',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiInternalNotificationsArmRoute =
   ApiInternalNotificationsArmRouteImport.update({
     id: '/api/internal/notifications/arm',
@@ -215,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/voorwaarden': typeof VoorwaardenRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/logout': typeof AdminLogoutRoute
+  '/admin/notifications': typeof AdminNotificationsRoute
   '/$network/': typeof NetworkIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/$network/archief/$number': typeof NetworkArchiefNumberRoute
@@ -226,10 +253,13 @@ export interface FileRoutesByFullPath {
   '/api/v1/meta': typeof ApiV1MetaRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/$network/archief/': typeof NetworkArchiefIndexRoute
+  '/api/admin/notifications/$id': typeof ApiAdminNotificationsIdRoute
+  '/api/admin/notifications/test': typeof ApiAdminNotificationsTestRoute
   '/api/internal/notifications/arm': typeof ApiInternalNotificationsArmRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
   '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
+  '/api/admin/notifications/': typeof ApiAdminNotificationsIndexRoute
   '/api/internal/notifications/$id/send': typeof ApiInternalNotificationsIdSendRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles/': typeof ApiV1NetworkPuzzlesIndexRoute
@@ -247,6 +277,7 @@ export interface FileRoutesByTo {
   '/voorwaarden': typeof VoorwaardenRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/logout': typeof AdminLogoutRoute
+  '/admin/notifications': typeof AdminNotificationsRoute
   '/$network': typeof NetworkIndexRoute
   '/admin': typeof AdminIndexRoute
   '/$network/archief/$number': typeof NetworkArchiefNumberRoute
@@ -258,10 +289,13 @@ export interface FileRoutesByTo {
   '/api/v1/meta': typeof ApiV1MetaRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/$network/archief': typeof NetworkArchiefIndexRoute
+  '/api/admin/notifications/$id': typeof ApiAdminNotificationsIdRoute
+  '/api/admin/notifications/test': typeof ApiAdminNotificationsTestRoute
   '/api/internal/notifications/arm': typeof ApiInternalNotificationsArmRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
   '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
+  '/api/admin/notifications': typeof ApiAdminNotificationsIndexRoute
   '/api/internal/notifications/$id/send': typeof ApiInternalNotificationsIdSendRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles': typeof ApiV1NetworkPuzzlesIndexRoute
@@ -281,6 +315,7 @@ export interface FileRoutesById {
   '/voorwaarden': typeof VoorwaardenRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/logout': typeof AdminLogoutRoute
+  '/admin/notifications': typeof AdminNotificationsRoute
   '/$network/': typeof NetworkIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/$network/archief/$number': typeof NetworkArchiefNumberRoute
@@ -292,10 +327,13 @@ export interface FileRoutesById {
   '/api/v1/meta': typeof ApiV1MetaRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/$network/archief/': typeof NetworkArchiefIndexRoute
+  '/api/admin/notifications/$id': typeof ApiAdminNotificationsIdRoute
+  '/api/admin/notifications/test': typeof ApiAdminNotificationsTestRoute
   '/api/internal/notifications/arm': typeof ApiInternalNotificationsArmRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
   '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
+  '/api/admin/notifications/': typeof ApiAdminNotificationsIndexRoute
   '/api/internal/notifications/$id/send': typeof ApiInternalNotificationsIdSendRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles/': typeof ApiV1NetworkPuzzlesIndexRoute
@@ -316,6 +354,7 @@ export interface FileRouteTypes {
     | '/voorwaarden'
     | '/admin/login'
     | '/admin/logout'
+    | '/admin/notifications'
     | '/$network/'
     | '/admin/'
     | '/$network/archief/$number'
@@ -327,10 +366,13 @@ export interface FileRouteTypes {
     | '/api/v1/meta'
     | '/api/v1/openapi.json'
     | '/$network/archief/'
+    | '/api/admin/notifications/$id'
+    | '/api/admin/notifications/test'
     | '/api/internal/notifications/arm'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
     | '/api/v1/devices/$deviceToken'
+    | '/api/admin/notifications/'
     | '/api/internal/notifications/$id/send'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles/'
@@ -348,6 +390,7 @@ export interface FileRouteTypes {
     | '/voorwaarden'
     | '/admin/login'
     | '/admin/logout'
+    | '/admin/notifications'
     | '/$network'
     | '/admin'
     | '/$network/archief/$number'
@@ -359,10 +402,13 @@ export interface FileRouteTypes {
     | '/api/v1/meta'
     | '/api/v1/openapi.json'
     | '/$network/archief'
+    | '/api/admin/notifications/$id'
+    | '/api/admin/notifications/test'
     | '/api/internal/notifications/arm'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
     | '/api/v1/devices/$deviceToken'
+    | '/api/admin/notifications'
     | '/api/internal/notifications/$id/send'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles'
@@ -381,6 +427,7 @@ export interface FileRouteTypes {
     | '/voorwaarden'
     | '/admin/login'
     | '/admin/logout'
+    | '/admin/notifications'
     | '/$network/'
     | '/admin/'
     | '/$network/archief/$number'
@@ -392,10 +439,13 @@ export interface FileRouteTypes {
     | '/api/v1/meta'
     | '/api/v1/openapi.json'
     | '/$network/archief/'
+    | '/api/admin/notifications/$id'
+    | '/api/admin/notifications/test'
     | '/api/internal/notifications/arm'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
     | '/api/v1/devices/$deviceToken'
+    | '/api/admin/notifications/'
     | '/api/internal/notifications/$id/send'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles/'
@@ -415,6 +465,7 @@ export interface RootRouteChildren {
   VoorwaardenRoute: typeof VoorwaardenRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminLogoutRoute: typeof AdminLogoutRoute
+  AdminNotificationsRoute: typeof AdminNotificationsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminAuthCallbackRoute: typeof AdminAuthCallbackRoute
   ApiAdminSplatRoute: typeof ApiAdminSplatRoute
@@ -423,9 +474,12 @@ export interface RootRouteChildren {
   ApiV1AttestRoute: typeof ApiV1AttestRouteWithChildren
   ApiV1MetaRoute: typeof ApiV1MetaRoute
   ApiV1OpenapiDotjsonRoute: typeof ApiV1OpenapiDotjsonRoute
+  ApiAdminNotificationsIdRoute: typeof ApiAdminNotificationsIdRoute
+  ApiAdminNotificationsTestRoute: typeof ApiAdminNotificationsTestRoute
   ApiInternalNotificationsArmRoute: typeof ApiInternalNotificationsArmRoute
   ApiV1NetworkStationsRoute: typeof ApiV1NetworkStationsRoute
   ApiV1DevicesDeviceTokenRoute: typeof ApiV1DevicesDeviceTokenRoute
+  ApiAdminNotificationsIndexRoute: typeof ApiAdminNotificationsIndexRoute
   ApiInternalNotificationsIdSendRoute: typeof ApiInternalNotificationsIdSendRoute
   ApiV1NetworkPuzzlesTodayRoute: typeof ApiV1NetworkPuzzlesTodayRoute
   ApiV1NetworkPuzzlesIndexRoute: typeof ApiV1NetworkPuzzlesIndexRoute
@@ -526,6 +580,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLogoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/notifications': {
+      id: '/admin/notifications'
+      path: '/admin/notifications'
+      fullPath: '/admin/notifications'
+      preLoaderRoute: typeof AdminNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$network/archief/': {
       id: '/$network/archief/'
       path: '/archief'
@@ -587,6 +648,27 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/openapi.json'
       fullPath: '/api/v1/openapi.json'
       preLoaderRoute: typeof ApiV1OpenapiDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/notifications/': {
+      id: '/api/admin/notifications/'
+      path: '/api/admin/notifications'
+      fullPath: '/api/admin/notifications/'
+      preLoaderRoute: typeof ApiAdminNotificationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/notifications/$id': {
+      id: '/api/admin/notifications/$id'
+      path: '/api/admin/notifications/$id'
+      fullPath: '/api/admin/notifications/$id'
+      preLoaderRoute: typeof ApiAdminNotificationsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/notifications/test': {
+      id: '/api/admin/notifications/test'
+      path: '/api/admin/notifications/test'
+      fullPath: '/api/admin/notifications/test'
+      preLoaderRoute: typeof ApiAdminNotificationsTestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/internal/notifications/arm': {
@@ -695,6 +777,7 @@ const rootRouteChildren: RootRouteChildren = {
   VoorwaardenRoute: VoorwaardenRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminLogoutRoute: AdminLogoutRoute,
+  AdminNotificationsRoute: AdminNotificationsRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminAuthCallbackRoute: AdminAuthCallbackRoute,
   ApiAdminSplatRoute: ApiAdminSplatRoute,
@@ -703,9 +786,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AttestRoute: ApiV1AttestRouteWithChildren,
   ApiV1MetaRoute: ApiV1MetaRoute,
   ApiV1OpenapiDotjsonRoute: ApiV1OpenapiDotjsonRoute,
+  ApiAdminNotificationsIdRoute: ApiAdminNotificationsIdRoute,
+  ApiAdminNotificationsTestRoute: ApiAdminNotificationsTestRoute,
   ApiInternalNotificationsArmRoute: ApiInternalNotificationsArmRoute,
   ApiV1NetworkStationsRoute: ApiV1NetworkStationsRoute,
   ApiV1DevicesDeviceTokenRoute: ApiV1DevicesDeviceTokenRoute,
+  ApiAdminNotificationsIndexRoute: ApiAdminNotificationsIndexRoute,
   ApiInternalNotificationsIdSendRoute: ApiInternalNotificationsIdSendRoute,
   ApiV1NetworkPuzzlesTodayRoute: ApiV1NetworkPuzzlesTodayRoute,
   ApiV1NetworkPuzzlesIndexRoute: ApiV1NetworkPuzzlesIndexRoute,

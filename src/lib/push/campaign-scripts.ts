@@ -15,38 +15,68 @@ return redis.call('SUNION', unpack(KEYS))
 `;
 
 /**
- * ARGV: id, definition (JSON), the zones' slots (JSON), then every slot (ms).
- * Stores a new campaign as a `draft`, which nothing sends: `queuedScript`
- * makes it `scheduled`.
+ * ARGV: id, definition (JSON), the zones' slots (JSON), when it was made
+ * (ms), then every slot (ms). Stores a new campaign as a `draft`, which
+ * nothing sends: `queuedScript` makes it `scheduled`.
  */
 export const createScript = `
 local key = 'notification:' .. ARGV[1]
 redis.call('HSET', key, 'status', 'draft', 'definition', ARGV[2], 'zones', ARGV[3], 'sent', 0, 'failed', 0)
-for i = 4, #ARGV do
+redis.call('ZADD', 'notifications:all', ARGV[4], ARGV[1])
+for i = 5, #ARGV do
     redis.call('HSET', key .. ':slots', ARGV[i], 'pending')
 end
 return {}
 `;
 
 /**
- * ARGV: id. Answers status, definition, sent, failed, then every slot and
- * its state; empty for an unknown campaign.
+ * `append(reply, id)`: adds status, definition, sent, failed, how many
+ * values the slots take, then every slot and its state. Nothing for an
+ * unknown campaign.
  */
-export const readScript = `
-local key = 'notification:' .. ARGV[1]
-local status = redis.call('HGET', key, 'status')
-if not status then
-    return {}
+const readPrelude = `
+local function append(reply, id)
+    local key = 'notification:' .. id
+    local status = redis.call('HGET', key, 'status')
+    if not status then
+        return
+    end
+    local slots = redis.call('HGETALL', key .. ':slots')
+    reply[#reply + 1] = status
+    reply[#reply + 1] = redis.call('HGET', key, 'definition')
+    reply[#reply + 1] = redis.call('HGET', key, 'sent')
+    reply[#reply + 1] = redis.call('HGET', key, 'failed')
+    reply[#reply + 1] = #slots
+    for _, value in ipairs(slots) do
+        reply[#reply + 1] = value
+    end
 end
-local reply = {
-    status,
-    redis.call('HGET', key, 'definition'),
-    redis.call('HGET', key, 'sent'),
-    redis.call('HGET', key, 'failed'),
-}
-for _, value in ipairs(redis.call('HGETALL', key .. ':slots')) do
-    reply[#reply + 1] = value
+`;
+
+/** ARGV: id. Answers the campaign as `append` adds it, or nothing. */
+export const readScript = `${readPrelude}
+local reply = {}
+append(reply, ARGV[1])
+return reply
+`;
+
+/**
+ * ARGV: how many. Answers that many of the newest campaigns and every one
+ * still open, however old, each as `append` adds it and each once.
+ */
+export const listScript = `${readPrelude}
+local reply = {}
+local listed = {}
+local function add(ids)
+    for _, id in ipairs(ids) do
+        if not listed[id] then
+            listed[id] = true
+            append(reply, id)
+        end
+    end
 end
+add(redis.call('ZREVRANGE', 'notifications:all', 0, ARGV[1] - 1))
+add(redis.call('SUNION', 'notifications:open'))
 return reply
 `;
 
@@ -150,34 +180,83 @@ return {}
 `;
 
 /**
- * ARGV: id, claim, how long the claims are kept (s), topics, networks,
- * locales and zones (comma-separated, empty for any), then tokens. Claims
- * each token whose device matches as it is now and that is not in
- * `notification:{id}:sent` yet, by adding it there, with this claim's id,
- * before anything is sent. The Upstash client repeats a call whose answer
- * was lost, so a token this same claim already holds is answered again. A
- * device with no topics asked for nothing, so it never matches. Answers
- * `claimed` and token, environment and locale in turn, or `stopped` once the
- * campaign is no longer sending.
+ * `audienceDevice(token, topics, networks, locales)`: the device's fields
+ * when it matches each list (comma-separated, empty for any), else nil. A
+ * device with no topics asked for nothing, so it never matches.
  */
-export const claimScript = `
-local key = 'notification:' .. ARGV[1]
-if redis.call('HGET', key, 'status') ~= 'sending' then
-    return { 'stopped' }
-end
+const audiencePrelude = `
 local function has(list, value)
     return string.find(',' .. list .. ',', ',' .. value .. ',', 1, true) ~= nil
 end
 local function matches(list, value)
     return list == '' or (value and has(list, value))
 end
-local function subscribed(topics)
+local function subscribed(list, topics)
     for topic in string.gmatch(topics or '', '[^,]+') do
-        if matches(ARGV[4], topic) then
+        if matches(list, topic) then
             return true
         end
     end
     return false
+end
+local function audienceDevice(token, topics, networks, locales)
+    local fields = redis.call('HGETALL', 'device:' .. token)
+    local device = {}
+    for i = 1, #fields, 2 do
+        device[fields[i]] = fields[i + 1]
+    end
+    if device.environment and device.locale
+        and subscribed(topics, device.topics)
+        and matches(networks, device.network)
+        and matches(locales, device.locale) then
+        return device
+    end
+    return nil
+end
+`;
+
+/**
+ * ARGV: topics, networks and locales, as `audienceDevice` takes them, then
+ * tokens. Answers each time zone with a matching device among them and how
+ * many it has, in turn. It takes the tokens instead of reading every one
+ * itself, so a large audience does not hold up the database's other users.
+ */
+export const countScript = `${audiencePrelude}
+local counts = {}
+for i = 4, #ARGV do
+    local device = audienceDevice(ARGV[i], ARGV[1], ARGV[2], ARGV[3])
+    if device then
+        local zone = device.timeZone or ''
+        counts[zone] = (counts[zone] or 0) + 1
+    end
+end
+local reply = {}
+for zone, count in pairs(counts) do
+    reply[#reply + 1] = zone
+    reply[#reply + 1] = count
+end
+return reply
+`;
+
+/** ARGV: token. Answers the APNs environment it registered with, or nothing. */
+export const environmentScript = `
+return { redis.call('HGET', 'device:' .. ARGV[1], 'environment') or nil }
+`;
+
+/**
+ * ARGV: id, claim, how long the claims are kept (s), topics, networks,
+ * locales and zones (comma-separated, empty for any), then tokens. Claims
+ * each token whose device matches as it is now and that is not in
+ * `notification:{id}:sent` yet, by adding it there, with this claim's id,
+ * before anything is sent. The Upstash client repeats a call whose answer
+ * was lost, so a token this same claim already holds is answered again.
+ * Answers `claimed` and token, environment and locale in turn, or `stopped`
+ * once the campaign is no longer sending.
+ */
+export const claimScript = `${audiencePrelude}
+local key = 'notification:' .. ARGV[1]
+if redis.call('HGET', key, 'status') ~= 'sending' then
+    return { 'stopped' }
 end
 local function take(token)
     local owner = redis.call('HGET', key .. ':sent', token)
@@ -190,17 +269,8 @@ end
 local reply = { 'claimed' }
 for i = 8, #ARGV do
     local token = ARGV[i]
-    local fields = redis.call('HGETALL', 'device:' .. token)
-    local device = {}
-    for j = 1, #fields, 2 do
-        device[fields[j]] = fields[j + 1]
-    end
-    if device.environment and device.locale
-        and subscribed(device.topics)
-        and matches(ARGV[5], device.network)
-        and matches(ARGV[6], device.locale)
-        and matches(ARGV[7], device.timeZone)
-        and take(token) then
+    local device = audienceDevice(token, ARGV[4], ARGV[5], ARGV[6])
+    if device and matches(ARGV[7], device.timeZone) and take(token) then
         reply[#reply + 1] = token
         reply[#reply + 1] = device.environment
         reply[#reply + 1] = device.locale

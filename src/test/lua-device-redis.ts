@@ -185,6 +185,12 @@ export class LuaDeviceRedis implements DeviceRedis {
                 const score = this.sortedSets.get(key)?.get(rest[0] ?? "");
                 return score == null ? null : String(score);
             }
+            case "ZREVRANGE":
+                // Only the way the scripts call it: from 0, to a last index.
+                return [...(this.sortedSets.get(key) ?? new Map<string, number>())]
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([member]) => member)
+                    .slice(0, Number(rest[1]) + 1);
             case "ZRANGEBYSCORE": {
                 const [min = "-inf", max = "+inf", limit, offset, count] = rest;
                 const members = [
