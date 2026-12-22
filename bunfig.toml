@@ -1,3 +1,189 @@
 [install]
 # Only install package versions published at least 3 days ago
 minimumReleaseAge = 259200 # seconds
+
+# `bun run test` (docs/getting-started.md#unit-tests)
+[test]
+# Keeps Playwright's specs in `e2e/` out of the unit tests.
+root = "src"
+# Puts the base locale back after every test.
+preload = ["./src/test/setup.ts"]
+restoreMocks = true
+unstubEnvs = true
+unstubGlobals = true
+
+# `bun run lint` (docs/getting-started.md#linting-and-formatting). Bun's default
+# rules, ESLint's and typescript-eslint's recommended ones, are on without being
+# listed. Most of them are warnings, so a warning fails the run too.
+[lint]
+typeAware = true
+maxWarnings = 0
+ignorePatterns = [
+    "**/*.js",
+    "**/*.jsx",
+    # Nitro server build output (see vite.config.ts)
+    ".output/",
+    ".nitro/",
+    # The deploy workflow's trackdown-data checkout (docs/deploy.md)
+    ".trackdown-data/",
+    # Paraglide JS compiler output (see paraglide.config.ts)
+    "src/paraglide/",
+    # TanStack Router generated route tree
+    "src/routeTree.gen.ts",
+]
+plugins = [
+    { name = "@tanstack/query", specifier = "@tanstack/eslint-plugin-query" },
+]
+
+[lint.settings.react]
+version = "19"
+
+[lint.rules]
+"no-console" = ["error", { allow = ["error", "warn", "info"] }]
+"no-shadow" = "error"
+"func-style" = ["error", "declaration"]
+"no-param-reassign" = ["error", { props = true }]
+# On by default, but with looser options than ESLint's own.
+"no-constant-binary-expression" = ["error", { allowLiteralToggle = false }]
+"no-empty-pattern" = ["error", { allowObjectPatternsAsParameters = false }]
+"no-irregular-whitespace" = ["error", { skipComments = false, skipJSXText = false, skipRegExps = false, skipTemplates = false }]
+# `cn` from `@/lib/utils` is the one place to configure class merging for the
+# theme, so every component goes through it.
+"no-restricted-imports" = ["error", { paths = [
+    { name = "cn", message = 'Import cn from "@/lib/utils".' },
+    { name = "zod", message = 'Import z from "@/lib/zod", which turns off the eval probe the Content-Security-Policy blocks.' },
+] }]
+# A message looked up by a computed key keeps every message, in every language,
+# in the browser's entry script, and so does `m` handed on as a value, renamed or
+# imported as a namespace, since the bundler can no longer see which messages are
+# read (docs/i18n.md#messages).
+"no-restricted-syntax" = [
+    "error",
+    # m[key], m[a + b]
+    { selector = "MemberExpression[computed=true][object.name='m'][property.type!='Literal'][property.type!='TemplateLiteral']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    # m[`language.${locale}`]; a template without `${}` is a literal
+    { selector = "MemberExpression[computed=true][object.name='m'] > TemplateLiteral.property[expressions.length>0]", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    # const messages = m; messages = m; read(m); [...m]; { messages: m }
+    { selector = "VariableDeclarator > Identifier.init[name='m']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    { selector = "AssignmentExpression > Identifier.right[name='m']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    { selector = "CallExpression > Identifier.arguments[name='m']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    { selector = "SpreadElement > Identifier.argument[name='m']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    { selector = "ObjectExpression > Property > Identifier.value[name='m']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    # import { m as messages }; import * as messages
+    { selector = "ImportDeclaration[source.value=/paraglide\\/messages/] > ImportSpecifier[imported.name='m'][local.name!='m']", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+    { selector = "ImportDeclaration[source.value=/paraglide\\/messages/] > ImportNamespaceSpecifier", message = 'Read each message straight from m with a string literal, m["section.key"], so the build leaves out the messages a page does not use.' },
+]
+
+"@typescript-eslint/strict-boolean-expressions" = "error"
+"@typescript-eslint/prefer-optional-chain" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-unused-vars" = ["error", { varsIgnorePattern = "^_", argsIgnorePattern = "^_", ignoreRestSiblings = false }]
+"@typescript-eslint/no-unused-expressions" = ["error", { allowShortCircuit = false, allowTernary = false }]
+"@typescript-eslint/no-misused-promises" = ["error", { checksVoidReturn = false }]
+"@typescript-eslint/only-throw-error" = ["error", { allow = ["Redirect", "NotFoundError"], allowThrowingAny = false, allowThrowingUnknown = false }]
+"@typescript-eslint/prefer-promise-reject-errors" = ["error", { allowEmptyReject = true }]
+# `vi.mock()` is hoisted and never awaited, but Bun types it as a promise.
+"@typescript-eslint/no-floating-promises" = ["error", { allowForKnownSafeCalls = [
+    { from = "package", name = ["mock"], package = "bun-types" },
+] }]
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+"@typescript-eslint/restrict-template-expressions" = "off"
+
+# One component per .tsx file, helpers included; see AGENTS.md.
+"react/no-multi-comp" = ["error", { ignoreStateless = false }]
+"react/display-name" = "error"
+"react/jsx-no-comment-textnodes" = "error"
+"react/jsx-no-duplicate-props" = "error"
+"react/jsx-no-target-blank" = "error"
+"react/jsx-no-undef" = "error"
+"react/jsx-uses-vars" = "error"
+"react/no-children-prop" = "error"
+"react/no-danger-with-children" = "error"
+"react/no-deprecated" = "error"
+"react/no-direct-mutation-state" = "error"
+"react/no-find-dom-node" = "error"
+"react/no-is-mounted" = "error"
+"react/no-render-return-value" = "error"
+"react/no-string-refs" = "error"
+"react/no-unescaped-entities" = "error"
+"react/no-unknown-property" = "error"
+"react/prop-types" = ["error", { skipUndeclared = true }]
+"react/require-render-return" = "error"
+
+"react-hooks/config" = "error"
+"react-hooks/error-boundaries" = "error"
+"react-hooks/gating" = "error"
+"react-hooks/globals" = "error"
+"react-hooks/immutability" = "error"
+"react-hooks/incompatible-library" = "error"
+"react-hooks/preserve-manual-memoization" = "error"
+"react-hooks/purity" = "error"
+"react-hooks/refs" = "error"
+"react-hooks/set-state-in-effect" = "error"
+"react-hooks/set-state-in-render" = "error"
+"react-hooks/static-components" = "error"
+"react-hooks/unsupported-syntax" = "error"
+"react-hooks/use-memo" = "error"
+"react-hooks/void-use-memo" = "error"
+
+"import/default" = "error"
+"import/export" = "error"
+"import/no-duplicates" = "error"
+"import/no-named-as-default" = "error"
+"import/no-named-as-default-member" = "error"
+
+"@tanstack/query/exhaustive-deps" = "error"
+"@tanstack/query/infinite-query-property-order" = "error"
+"@tanstack/query/mutation-property-order" = "error"
+"@tanstack/query/no-rest-destructuring" = "error"
+"@tanstack/query/no-unstable-deps" = "error"
+"@tanstack/query/no-void-query-fn" = "error"
+"@tanstack/query/stable-query-client" = "error"
+
+# eslint-plugin-jsx-a11y's recommended rules, with its options.
+"jsx-a11y/alt-text" = "error"
+"jsx-a11y/anchor-has-content" = "error"
+"jsx-a11y/anchor-is-valid" = "error"
+"jsx-a11y/aria-activedescendant-has-tabindex" = "error"
+"jsx-a11y/aria-props" = "error"
+"jsx-a11y/aria-proptypes" = "error"
+"jsx-a11y/aria-role" = "error"
+"jsx-a11y/aria-unsupported-elements" = "error"
+"jsx-a11y/autocomplete-valid" = "error"
+"jsx-a11y/click-events-have-key-events" = "error"
+"jsx-a11y/heading-has-content" = "error"
+"jsx-a11y/html-has-lang" = "error"
+"jsx-a11y/iframe-has-title" = "error"
+"jsx-a11y/img-redundant-alt" = "error"
+"jsx-a11y/interactive-supports-focus" = ["error", { tabbable = ["button", "checkbox", "link", "searchbox", "spinbutton", "switch", "textbox"] }]
+"jsx-a11y/label-has-associated-control" = "error"
+"jsx-a11y/media-has-caption" = "error"
+"jsx-a11y/mouse-events-have-key-events" = "error"
+"jsx-a11y/no-access-key" = "error"
+"jsx-a11y/no-autofocus" = "error"
+"jsx-a11y/no-distracting-elements" = "error"
+"jsx-a11y/no-interactive-element-to-noninteractive-role" = ["error", { tr = ["none", "presentation"], canvas = ["img"] }]
+"jsx-a11y/no-noninteractive-element-interactions" = ["error", { handlers = ["onClick", "onError", "onLoad", "onMouseDown", "onMouseUp", "onKeyPress", "onKeyDown", "onKeyUp"], alert = ["onKeyUp", "onKeyDown", "onKeyPress"], body = ["onError", "onLoad"], dialog = ["onKeyUp", "onKeyDown", "onKeyPress"], iframe = ["onError", "onLoad"], img = ["onError", "onLoad"] }]
+"jsx-a11y/no-noninteractive-element-to-interactive-role" = ["error", { ul = ["listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid"], ol = ["listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid"], li = ["menuitem", "menuitemradio", "menuitemcheckbox", "option", "row", "tab", "treeitem"], table = ["grid"], td = ["gridcell"], fieldset = ["radiogroup", "presentation"] }]
+"jsx-a11y/no-noninteractive-tabindex" = ["error", { tags = [], roles = ["tabpanel"], allowExpressionValues = true }]
+"jsx-a11y/no-redundant-roles" = "error"
+"jsx-a11y/no-static-element-interactions" = ["error", { allowExpressionValues = true, handlers = ["onClick", "onMouseDown", "onMouseUp", "onKeyPress", "onKeyDown", "onKeyUp"] }]
+"jsx-a11y/role-has-required-aria-props" = "error"
+"jsx-a11y/role-supports-aria-props" = "error"
+"jsx-a11y/scope" = "error"
+"jsx-a11y/tabindex-no-positive" = "error"
+
+[[lint.overrides]]
+# The one file allowed to import the `cn` package.
+files = ["src/lib/utils.ts"]
+rules = { "no-restricted-imports" = "off" }
+
+[[lint.overrides]]
+# `cbor` is CommonJS: Node only gives its functions on the default import, so the
+# named imports this rule asks for would fail in production.
+files = ["src/lib/api/app-attest*.ts"]
+rules = { "import/no-named-as-default-member" = "off" }

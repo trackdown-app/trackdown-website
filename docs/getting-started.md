@@ -12,19 +12,33 @@ See the table in the [README](../README.md#scripts).
 - `bun run dev` starts Vite's development server on port 3000, with the TanStack devtools (router and query panels) in the corner of the page.
 - `bun run build` writes the production build to `.output/`: Nitro bundles the Start server with the preset it detects, outside Vercel a Node server at `.output/server/index.mjs`. Under `vercel build` it writes `.vercel/output/` instead ([deploy.md](deploy.md)).
 - `bun run start` runs that server with Node, passing `.env` and `.env.local` with `--env-file-if-exists`. `bun run preview` serves the same build through Vite.
-- `bun run typecheck` runs the TypeScript 7 compiler (`typescript-7`, installed as an alias of `typescript@7`) with `--noEmit`. The `typescript` package stays at 6 for ESLint's parser and editors.
-- `bun run lint` runs ESLint with the flat config in `eslint.config.mts`, Prettier included as a rule.
-- `bun run test` runs Vitest once.
+- `bun run typecheck` runs `bun check`, Bun's own type checker, which reports the same errors as TypeScript 7's `tsc`. The `typescript` package, at 7, is there for editors.
+- `bun run lint` runs `bun lint`, then `bun run format:check` ([Linting and formatting](#linting-and-formatting)).
+- `bun run test` runs the unit tests once with `bun test --parallel` ([Unit tests](#unit-tests)).
 - `bun run test:browser` runs the Playwright browser checks (`e2e/*.spec.ts`, axe and the keyboard) and `bun run lighthouse` runs Lighthouse CI's budgets on the game page, both against a production build made from the fixture ([accessibility.md](accessibility.md#the-checks)).
 - `typecheck`, `lint` and `test` each run `bun run paraglide:compile` first, which compiles the messages into `src/paraglide/` (skipped when nothing changed). See [i18n.md](i18n.md#compiling).
 - `bun run data:check [dir]` reads every file of a trackdown-data `data/` folder through the loader and lists what does not match ([data.md](data.md#checking-the-data)).
 - `bun run build:guard [dir]` runs after a build and fails when a file, puzzle, station or trip of a trackdown-data `data/` folder shows up in the static output ([data.md](data.md#the-build-guard)).
 - `bun run openapi` writes `openapi/v1.json`, the OpenAPI document of `/api/v1`, from the shared schemas; `bun run openapi:check` only fails when the committed file differs ([api.md](api.md#the-openapi-document)).
-- `bun run format` writes Prettier's formatting; `bun run check` only reports files that differ.
+- `bun run format` formats the TypeScript and JavaScript files with `bun fmt`; `bun run format:check` only reports files that differ.
+
+## Linting and formatting
+
+The linter, formatter, type checker and test runner are built into Bun, so `.bun-version` sets their version too: raising it can bring new findings.
+
+- `bun lint` reads `[lint]` in `bunfig.toml`. Bun's default rules (ESLint's and typescript-eslint's recommended ones, the ones that need types included) are on without being listed; the file adds the React, React Hooks, accessibility and import rules and this repository's own. `maxWarnings = 0` makes a warning fail the run. `@tanstack/eslint-plugin-query` is the one plugin ([data-loading.md](data-loading.md#linting)). `bun lint --no-script --doctor` lists what runs.
+- `// eslint-disable-next-line <rule> -- <why>` turns a rule off for a line.
+- `bun fmt` prints what Prettier would, with the options in `.prettierrc` and the files in `.prettierignore` left out.
+- `bun lint` runs the `lint` script. `bun lint --no-script <files>` runs the linter itself, on some files.
+- Bun's linter has no editor integration yet, so an editor shows type errors but not lint errors.
 
 ## Unit tests
 
-Vitest (`vitest.config.ts`) runs the tests in `src/**/*.test.{ts,tsx}`. The config uses only the `@/` alias (`resolve.tsconfigPaths`), not the Start and Nitro plugins: the tests never load the server entry. `src/router.test.tsx` loads the route tree through `getRouter` and renders requests with the router's own SSR request handler, to check the status codes ([site-shell.md](site-shell.md#not-found-and-error-pages)). Stubbed environment variables, globals and spies are restored after every test. A component test renders on the server with `react-dom/server`; one that reads the location renders inside a memory router with `renderAt` (`src/test/render-at.tsx`), as `src/components/layout/site-header.test.tsx` does. A test that needs the browser, to type and press keys, starts with `// @vitest-environment happy-dom` and renders with Testing Library (`@testing-library/react`, driven by `@testing-library/user-event`), as `src/components/game/station-search.test.tsx` does; it calls `cleanup()` after each test. `src/test/setup.ts` puts the base locale back after every test ([i18n.md](i18n.md#tests)).
+`bun test --parallel` runs the tests in `src/**/*.test.{ts,tsx}` with the options in `[test]` in `bunfig.toml`. The tests import from `vitest`, a module Bun provides itself; its types come from `bun-types/vitest` (`types` in `tsconfig.json`). Run the tests through the script, or with `--parallel` or `--isolate` (`bun test --isolate src/lib/seo.test.ts`): a plain `bun test` shares one set of globals between the files, and tests fail on what another file left behind.
+
+The tests run on Bun and the site on Node, and the two differ here and there: Bun has a global `Worker`, which `src/test/setup.ts` removes so a page does not start drawing the model railway in a test, and it lists more time zones. An import such as `styles.css?url` gives a file path. The browser checks run against the Node server.
+
+The tests never load the server entry. `src/router.test.tsx` loads the route tree through `getRouter` and renders requests with the router's own SSR request handler, to check the status codes ([site-shell.md](site-shell.md#not-found-and-error-pages)). Stubbed environment variables, globals and spies are restored after every test. A component test renders on the server with `react-dom/server`; one that reads the location renders inside a memory router with `renderAt` (`src/test/render-at.tsx`), as `src/components/layout/site-header.test.tsx` does. A test that needs the browser, to type and press keys, starts with `// @vitest-environment happy-dom` and renders with Testing Library (`@testing-library/react`, driven by `@testing-library/user-event`), as `src/components/game/station-search.test.tsx` does; it calls `cleanup()` after each test. `src/test/setup.ts` puts the base locale back after every test ([i18n.md](i18n.md#tests)).
 
 ## The verify loop
 
@@ -81,7 +95,7 @@ The design is taller than any style's defaults: its main buttons, input and list
 - Tailwind CSS 4 (`src/styles.css`) and shadcn/ui (`components.json`). `cn` lives in `src/lib/utils.ts`. See [shadcn/ui](#shadcnui) and [design-system.md](design-system.md) for the tokens and fonts.
 - three.js for the game's model railway, in a web worker only. See [railway.md](railway.md).
 - Strict TypeScript (`tsconfig.json`) with the `@/*` alias for `src/*`.
-- ESLint and Prettier (`eslint.config.mts`, `.prettierrc`), Vitest (`vitest.config.ts`).
+- Bun's linter, formatter, type checker and test runner (`bunfig.toml`, `.prettierrc`).
 - Data loading through server functions and TanStack Query. See [data-loading.md](data-loading.md).
 - The game data read by a server-only loader with zod schemas (`src/lib/data/`). See [data.md](data.md).
 - TanStack Pacer for the API's rate limit per IP (`src/lib/api/rate-limit.ts`). See [api.md](api.md#abuse-protection).

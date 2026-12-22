@@ -3,7 +3,7 @@ const systemThemeQuery = "(prefers-color-scheme: dark)";
 const themeChangeEvent = "trackdown:theme-change";
 type Theme = "light" | "dark";
 
-// Runs synchronously in the head, before the stylesheet or page can paint.
+// Runs synchronously in the head, before the page can paint.
 // Keep this self-contained: it must work before the app's JavaScript loads.
 export const themeInitScript = `(()=>{let p;try{p=localStorage.getItem(${JSON.stringify(themeStorageKey)})}catch{}const r=document.documentElement;r.dataset.themePreference=p==="light"||p==="dark"?p:"system";r.dataset.theme=r.dataset.themePreference==="system"?(matchMedia(${JSON.stringify(systemThemeQuery)}).matches?"dark":"light"):r.dataset.themePreference})()`;
 

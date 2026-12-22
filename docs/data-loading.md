@@ -57,4 +57,4 @@ The development server's TanStack devtools have a TanStack Query panel beside th
 
 ## Linting
 
-`@tanstack/eslint-plugin-query`'s recommended rules run with ESLint (`eslint.config.mts`): every input a query function uses must be in its key, and query options must not be built in ways that break the cache.
+`@tanstack/eslint-plugin-query`'s recommended rules run with `bun lint` (`bunfig.toml`): every input a query function uses must be in its key, and query options must not be built in ways that break the cache.

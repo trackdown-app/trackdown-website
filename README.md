@@ -19,16 +19,16 @@ The site runs on http://localhost:3000.
 | `bun run build` | Production build into `.output/` |
 | `bun run start` | Runs the production build with Node, with the settings from `.env` and `.env.local` when present |
 | `bun run preview` | Serves the production build through Vite |
-| `bun run typecheck` | Compiles messages, then type-checks with the TypeScript 7 compiler |
-| `bun run lint` | Compiles messages, then runs ESLint (with Prettier) |
-| `bun run test` | Compiles messages, then runs Vitest |
+| `bun run typecheck` | Compiles messages, then type-checks with `bun check` (TypeScript 7) |
+| `bun run lint` | Compiles messages, then runs `bun lint` and checks formatting |
+| `bun run test` | Compiles messages, then runs the unit tests with `bun test` |
 | `bun run test:browser` | Playwright: axe and keyboard checks against the production build |
 | `bun run lighthouse` | Lighthouse CI: the game page's performance budgets against the production build |
 | `bun run paraglide:compile` | Compiles `messages/` into `src/paraglide/` (also on `postinstall`) |
 | `bun run data:check [dir]` | Checks a trackdown-data `data/` folder (default `TRACKDOWN_DATA_DIR`) against the loader's schemas |
 | `bun run build:guard [dir]` | After a build, fails when anything from a trackdown-data `data/` folder (default `TRACKDOWN_DATA_DIR`) is in the static output |
 | `bun run openapi` / `openapi:check` | Writes / checks `openapi/v1.json`, the OpenAPI spec of `/api/v1` |
-| `bun run format` / `check` | Formats / checks formatting with Prettier |
+| `bun run format` / `format:check` | Formats / checks formatting with `bun fmt` |
 
 ## Documentation
 
