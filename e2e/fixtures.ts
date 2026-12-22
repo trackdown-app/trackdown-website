@@ -9,10 +9,15 @@ import { clockShiftMs } from "./clock.ts";
  * by the same days as the server's (e2e/clock.ts), so the page and its
  * countdown agree with the server on today's puzzle. PostHog's proxy is
  * blocked, so a check never counts as a visit.
+ *
+ * Every test is a visitor of its own to the server's rate limit per IP
+ * (docs/api.md#rate-limit), which reads `x-real-ip`. Otherwise all their
+ * games together pass it once the checks run fast enough.
  */
 export const test = base.extend({
     // Playwright's `use`, named otherwise so it is not taken for a React hook.
-    page: async ({ page }, provide) => {
+    page: async ({ page }, provide, testInfo) => {
+        await page.setExtraHTTPHeaders({ "x-real-ip": testInfo.testId });
         await page.route(`${posthogApiHost}/**`, (route) => route.abort());
         const realNow = Date.now();
         await page.clock.install({ time: realNow + clockShiftMs(realNow) });
