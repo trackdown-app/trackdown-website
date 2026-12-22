@@ -8,7 +8,7 @@ import { startRailway } from "@/lib/railway/start-railway";
 let sent: RailwayMessage[] = [];
 /** The media queries asked for, by their text. */
 let queries = new Map<string, EventTarget>();
-let stop = () => {};
+let railway: ReturnType<typeof startRailway> | null = null;
 
 class FakeWorker extends EventTarget {
     postMessage(message: RailwayMessage) {
@@ -56,18 +56,17 @@ beforeEach(() => {
         };
     });
 
-    const railway = startRailway(
+    railway = startRailway(
         document.createElement("div"),
         railwayState("nl", 3, [], "playing"),
         { onReady: vi.fn(), onFailed: vi.fn() },
     );
-    stop = railway.stop;
     vi.runAllTimers();
     expect(taken().map((message) => message.type)).toEqual(["start"]);
 });
 
 afterEach(() => {
-    stop();
+    railway?.stop();
     Reflect.deleteProperty(
         HTMLCanvasElement.prototype,
         "transferControlToOffscreen",
@@ -102,7 +101,7 @@ describe("startRailway", () => {
         moveTo(1.5);
         expect(taken()).toMatchObject([{ type: "size", size: { pixelRatio: 1.5 } }]);
 
-        stop();
+        railway?.stop();
         moveTo(1);
         document.documentElement.dispatchEvent(
             new PointerEvent("pointerleave", { pointerType: "mouse" }),
