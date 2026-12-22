@@ -12,9 +12,9 @@ The components live in `src/components/legal/`. Each page sets its own title and
 
 ## Layout
 
-The design draws the Web · Privacy policy and Web · Terms of use boards on the Trackdown design canvas. `LegalPage` is their layout: a 720px article in the shell's column with the "Last updated" line, the condensed 44–72px title and a muted introduction, then its sections. `LegalSection` is one titled section, its `h2` naming it for a screen reader. Links inside running text use `textLink`, the first line colour, as on the boards. The privacy policy's short version sits in a card with a 2px ink border on the surface colour.
+`LegalPage` is their layout: the "Last updated" line, the title and the introduction in the hero ([site-shell.md](site-shell.md#the-hero)), then the sections in a 720px column. `LegalSection` is one titled section, its `h2` naming it for a screen reader. Links inside running text use `textLink`, the first line colour. The privacy policy's short version sits in a card with a 2px ink border on the surface colour.
 
-The design draws no About board, so About takes the same layout without a date.
+About takes the same layout without a date.
 
 Every paragraph is a message. A sentence that holds a link is split into a part before and a part after it (`privacy.whoBefore`, `privacy.whoAfter`), because a message cannot hold markup. The contact address is `contactEmail` in `src/lib/contact.ts`, drawn by `MailLink`.
 

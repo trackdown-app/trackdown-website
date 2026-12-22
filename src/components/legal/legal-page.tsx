@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { PageHero } from "@/components/layout/page-hero";
 import { shellContainer } from "@/components/layout/shell-container";
 
 type LegalPageProps = {
@@ -11,26 +12,19 @@ type LegalPageProps = {
 };
 
 /**
- * The layout of the About, Privacy and Terms pages, after the design's Web ·
- * Privacy policy and Web · Terms of use boards: a 720px article with the
- * date, the condensed title and a muted introduction, then its sections.
+ * The layout of the About, Privacy and Terms pages: the date, the title and
+ * the introduction in the hero, then the sections in a 720px column.
  */
 export function LegalPage({ updated, title, intro, children }: LegalPageProps) {
     return (
-        <main className={cn(shellContainer, "pt-10 pb-16")}>
-            <article className="flex max-w-[720px] flex-col gap-10 text-lg leading-[1.6]">
-                <div className="flex flex-col gap-4">
-                    {updated != null && (
-                        <p className="text-base text-muted-foreground">{updated}</p>
-                    )}
-                    <h1 className="font-condensed text-[clamp(44px,7vw,72px)] leading-[0.95] font-extrabold tracking-[-0.01em]">
-                        {title}
-                    </h1>
-                    <p className="text-xl leading-normal text-muted-foreground">
-                        {intro}
-                    </p>
+        <main>
+            <article>
+                <PageHero note={updated} title={title} lead={intro} />
+                <div className={cn(shellContainer, "py-14")}>
+                    <div className="flex max-w-[720px] flex-col gap-12 text-lg leading-[1.6]">
+                        {children}
+                    </div>
                 </div>
-                {children}
             </article>
         </main>
     );

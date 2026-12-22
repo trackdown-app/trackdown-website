@@ -76,7 +76,7 @@ export function GuessList({
 
     const header = revealed ? (
         <div className="flex flex-wrap items-baseline justify-between gap-4 pb-3">
-            <h2 className="font-condensed text-[32px] leading-tight font-bold">
+            <h2 className="font-condensed text-[40px] leading-none font-extrabold">
                 {m["guessList.revealedTitle"]()}
             </h2>
             <p className="text-[15px] text-muted-foreground">

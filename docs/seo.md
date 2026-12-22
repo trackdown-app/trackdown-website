@@ -50,7 +50,7 @@ Every page shares `public/og-image.png`: the logo's line mark and the "Trackdown
 
 ## Icons
 
-The root route links the site's icons, all in `public/` and drawn from the logo's line mark (`LogoMark`, [site-shell.md](site-shell.md#header)) in the answer plate's colours on an ink tile, so it reads on light and dark browser chrome:
+The root route links the site's icons, all in `public/` and drawn from the logo's line mark (`LogoMark`, [site-shell.md](site-shell.md#header)) in light colours on a dark tile, so it reads on light and dark browser chrome:
 
 | File | What for |
 | --- | --- |
@@ -60,7 +60,7 @@ The root route links the site's icons, all in `public/` and drawn from the logo'
 | `icon-192.png`, `icon-512.png` | The web app manifest's icons. |
 | `manifest.webmanifest` | Name, colours and icons for "Add to home screen". Linked with `crossOrigin="use-credentials"` so Vercel Preview Deployment Protection sends the same-origin auth cookie instead of redirecting to `vercel.com/sso-api`. |
 
-`theme-color` follows the page background: `#f6f7f5` in light mode, `#15181c` in dark mode.
+`theme-color` follows the hero ground at the top of every page ([design-system.md](design-system.md#the-hero-ground)): `#ffc629` in light mode, `#221a70` in dark mode. The manifest's colours are the light one.
 
 The PNGs and the ICO are renders of `favicon.svg` (and of the share image's SVG) with [resvg](https://github.com/RazrFalcon/resvg) and the Barlow fonts' TTFs. After changing the mark, render them again at the sizes above.
 

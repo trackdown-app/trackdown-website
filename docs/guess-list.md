@@ -73,7 +73,7 @@ Behind each track, a 1px `grid` rule every grid column of the board's scale (30 
 
 On the solved and missed screen ([game.md](game.md#solved-and-missed)) the list is the design's Web · Solved "How you got there", given the `reveal` operation's guesses, so every change is named and no `?` shows:
 
-- **The header.** "How you got there" / "Zo kwam je er" as an `h2` in Barlow Condensed bold 32px, and at the right in muted 15px "Newest first. Every change is revealed now." / "Nieuwste eerst. Elke overstap is nu onthuld." No progress and no "Mystery station" label.
+- **The header.** "How you got there" / "Zo kwam je er" as an `h2` in Barlow Condensed 800 at 40px, and at the right in muted 15px "Newest first. Every change is revealed now." / "Nieuwste eerst. Elke overstap is nu onthuld." No progress and no "Mystery station" label.
 - **The rows.** 96px high, the station in 28px, and no time grid behind the track or labels below the list. The trip lines are drawn as on the playing board, on the same scale.
 - **The correct guess.** One 80px line: the number and the station in 30px at the left, "You're here" / "Hier ben je" in semibold 15px at the right, clear of the bar.
 - **The mystery bar.** Filled `ink`, no border: the station is known. It follows the same measured endpoints as the playing board, using the correct row's centre when there is no trip line. A first-guess win gets a centred 30px end cap.

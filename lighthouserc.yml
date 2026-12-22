@@ -29,7 +29,10 @@ ci:
       # A check never counts as a visit in PostHog.
       blockedUrlPatterns:
         - "*t.trackdown.nl*"
-      chromeFlags: --no-sandbox --headless=new
+      # With WebGL drawn in software, so a machine without a graphics card
+      # measures the model railway, as a visitor's phone draws it, and not
+      # the still picture it would get (docs/accessibility.md#lighthouse).
+      chromeFlags: --no-sandbox --headless=new --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist
   assert:
     assertions:
       categories:performance: [error, { minScore: 0.9, aggregationMethod: median-run }]
@@ -42,12 +45,13 @@ ci:
       total-blocking-time: [error, { maxNumericValue: 200, aggregationMethod: median-run }]
       # What the page downloads, compressed, in bytes: about a tenth above
       # what it takes today, so a new dependency or font has to be
-      # deliberate. The scripts include PostHog's, which loads after the page.
-      resource-summary:script:size: [error, { maxNumericValue: 360000 }]
+      # deliberate. The scripts include PostHog's and the model railway's
+      # three.js, which both load after the page.
+      resource-summary:script:size: [error, { maxNumericValue: 500000 }]
       resource-summary:font:size: [error, { maxNumericValue: 175000 }]
       resource-summary:stylesheet:size: [error, { maxNumericValue: 12000 }]
       resource-summary:document:size: [error, { maxNumericValue: 32000 }]
-      resource-summary:total:size: [error, { maxNumericValue: 600000 }]
+      resource-summary:total:size: [error, { maxNumericValue: 720000 }]
   upload:
     # The reports stay with the run (an artifact in CI), never on a public server.
     target: filesystem

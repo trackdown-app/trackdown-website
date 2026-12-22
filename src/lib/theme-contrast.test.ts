@@ -47,8 +47,12 @@ const textPairs: [text: string, ground: string][] = [
     ["on-line", "line-3"],
     ["on-action", "action"],
     ["bg", "ink"],
-    ["on-plate", "plate"],
-    ["plate-muted", "plate"],
+    // The header and the top of every page, and a control hovered on it.
+    ...["ink", "hero-muted"].flatMap((text) =>
+        ["hero", "hero-soft"].map((ground): [string, string] => [text, ground]),
+    ),
+    ["danger", "hero"],
+    ["hero", "ink"],
 ];
 
 describe.each(Object.entries(modes))("%s theme", (_mode, tokens) => {

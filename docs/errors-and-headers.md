@@ -40,6 +40,7 @@ The local Node build (`bun run build`, `bun run start`) has no such route: its s
 
 - **PostHog.** `https://t.trackdown.nl` is the managed proxy in front of PostHog's EU cloud (`posthogApiHost` in `src/lib/analytics/posthog-hosts.ts`, [analytics.md](analytics.md#posthog-project-and-proxy)). posthog-js sends events to it (`connect-src`) and loads its remote configuration from it as a script (`script-src`). Server telemetry to `eu.i.posthog.com` runs on the server and is not a browser request.
 - **Styles.** `style-src` allows `'unsafe-inline'`: the trip line, the guess rows' time grid, the progress dots, the guess distribution and Base UI's hidden inputs carry `style` attributes the server renders, which the policy would otherwise block. Styles cannot run code, so scripts keep the strict rule.
+- **The model railway's worker** ([railway.md](railway.md#the-worker)) is a built script of the site's own. There is no `worker-src`, so `script-src`'s `'self'` allows it.
 - **Fonts and images** are the site's own: the Barlow fonts are bundled from `@fontsource`, the icons are in `public/`.
 - **Forms.** The consent form posts to `/consent` and the cookie settings link is a GET form to the page itself, both `'self'`.
 

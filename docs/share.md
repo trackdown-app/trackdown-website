@@ -1,6 +1,6 @@
 # Sharing a result
 
-Once a game is over the solved or missed screen ([game.md](game.md#solved-and-missed)) offers to share it, after the design's Web · Solved board: the **Share result** button beside "Play an older puzzle" under the answer plate, and **What you'll share** under "How you got there", showing the text exactly as it will go out. `GameOver` writes the text from the kept guesses, so it is there before the reveal answers. The text draws how the player closed in without ever naming a station, so it never gives the answer away.
+Once a game is over the solved or missed screen ([game.md](game.md#solved-and-missed)) offers to share it: the **Share result** button beside "Play an older puzzle" under the answer, and **What you'll share** under "How you got there", showing the text exactly as it will go out. `useFinishedGame` writes the text from the kept guesses, so it is there before the reveal answers. The text draws how the player closed in without ever naming a station, so it never gives the answer away.
 
 ## The text
 

@@ -1,0 +1,28 @@
+import type { NetworkId } from "@/lib/data/networks";
+import type { GameStatus } from "@/lib/game/game-state";
+import { boardMinutes, boardScales, gridMarks } from "@/lib/game/trip-line";
+import type { ListedGuess } from "@/lib/game/trip-line";
+import { boardLength, railwayTrips } from "@/lib/railway/railway-layout";
+import type { RailwayState } from "@/lib/railway/railway-messages";
+
+/**
+ * What the railway shows for a game: the guess list's trips on the guess
+ * list's scale, its time grid as gantries, and the crate on or off. It knows
+ * no more than the list does, so it cannot give the station away.
+ */
+export function railwayState(
+    network: NetworkId,
+    guesses: readonly ListedGuess[],
+    status: GameStatus,
+): RailwayState {
+    const scale = boardScales[network];
+    const minutes = boardMinutes(guesses, scale);
+    return {
+        trips: railwayTrips(guesses, minutes),
+        gantries: gridMarks(minutes, scale.gridMinutes).map(
+            (mark) => (mark.percent / 100) * boardLength,
+        ),
+        open: status !== "playing",
+        won: status === "won",
+    };
+}

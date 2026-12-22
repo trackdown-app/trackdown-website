@@ -19,7 +19,7 @@ type ArchivePuzzleRowProps = {
 };
 
 const rowClasses =
-    "flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3.5 text-foreground no-underline hover:bg-soft sm:px-3";
+    "flex min-h-20 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-4 text-foreground no-underline hover:bg-soft sm:px-3";
 
 /**
  * One puzzle of the archive (docs/archive.md#the-list): its number and day,
@@ -47,10 +47,10 @@ export function ArchivePuzzleRow({
     const content = (
         <>
             <span className="flex flex-col">
-                <span className="font-condensed text-2xl leading-tight font-bold">
+                <span className="font-condensed text-[32px] leading-tight font-bold">
                     {m["archive.puzzle"]({ number: puzzle.number })}
                     {isToday && (
-                        <span className="ml-2.5 align-middle font-sans text-sm font-semibold uppercase">
+                        <span className="ml-3 rounded-full bg-ink px-2.5 py-1 align-middle font-sans text-sm font-semibold text-background">
                             {m["archive.today"]()}
                         </span>
                     )}

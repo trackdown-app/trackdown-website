@@ -18,7 +18,7 @@ export function SharePreview({ text }: SharePreviewProps) {
         >
             <h2
                 id="share-preview-title"
-                className="font-condensed text-[32px] leading-tight font-bold"
+                className="font-condensed text-[40px] leading-none font-extrabold"
             >
                 {m["share.previewTitle"]()}
             </h2>

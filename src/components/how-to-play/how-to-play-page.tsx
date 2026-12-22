@@ -5,51 +5,70 @@ import { buttonVariants } from "@/components/ui/button";
 import { GameLegend } from "@/components/game/game-legend";
 import { shellContainer } from "@/components/layout/shell-container";
 import { ExampleTrip } from "@/components/how-to-play/example-trip";
+import { exampleGuesses } from "@/components/how-to-play/example-guess";
+import {
+    heroActions,
+    heroGround,
+    heroRailway,
+    heroTitle,
+} from "@/components/game/hero-layout";
+import { RailwayView } from "@/components/railway/railway-view";
 
 const sectionTitle =
-    "font-condensed text-[30px] leading-none font-bold sm:text-[34px]";
+    "font-condensed text-[40px] leading-none font-extrabold sm:text-[48px]";
+
+const rule = "flex items-baseline gap-3.5";
+const ruleNumber =
+    "w-5 flex-none font-condensed text-[32px] leading-none font-extrabold";
+const ruleText = "text-xl leading-[1.35] font-medium";
 
 /**
- * How to play (docs/how-to-play.md), the content of the design's iOS · How to
- * play board on a page of its own: the three rules, an example trip, the
- * line legend and the way to today's puzzle.
+ * How to play (docs/how-to-play.md): the three rules in the hero beside the
+ * railway running the example trip, then the same trip as the guess list
+ * draws it, the line legend and the way to today's puzzle.
  */
 export function HowToPlayPage() {
     return (
-        <main className={cn(shellContainer, "flex flex-col pt-10 pb-16")}>
-            <article className="flex max-w-[720px] flex-col gap-10">
-                <h1 className="font-condensed text-[clamp(44px,7vw,72px)] leading-[0.95] font-extrabold tracking-[-0.01em]">
-                    {m["howToPlay.title"]()}
-                </h1>
-                <ol className="flex flex-col gap-3.5">
-                    <li className="flex items-baseline gap-3.5">
-                        <span className="w-4 flex-none font-condensed text-2xl font-bold">
-                            1
-                        </span>
-                        <span className="text-[19px] leading-[1.4]">
-                            {m["howToPlay.rule1"]()}
-                        </span>
-                    </li>
-                    <li className="flex items-baseline gap-3.5">
-                        <span className="w-4 flex-none font-condensed text-2xl font-bold">
-                            2
-                        </span>
-                        <span className="text-[19px] leading-[1.4]">
-                            {m["howToPlay.rule2"]()}
-                        </span>
-                    </li>
-                    <li className="flex items-baseline gap-3.5">
-                        <span className="w-4 flex-none font-condensed text-2xl font-bold">
-                            3
-                        </span>
-                        <span className="text-[19px] leading-[1.4]">
-                            {m["howToPlay.rule3"]()}
-                        </span>
-                    </li>
-                </ol>
+        <main>
+            <div className={heroGround}>
+                <div className={heroTitle}>
+                    <h1 className="max-w-[7em] font-condensed text-[clamp(52px,8vw,104px)] leading-[0.88] font-extrabold tracking-[-0.015em]">
+                        {m["howToPlay.title"]()}
+                    </h1>
+                </div>
+                <div className={heroActions}>
+                    <ol className="flex flex-col gap-4 lg:max-w-[400px]">
+                        <li className={rule}>
+                            <span className={ruleNumber}>1</span>
+                            <span className={ruleText}>
+                                {m["howToPlay.rule1"]()}
+                            </span>
+                        </li>
+                        <li className={rule}>
+                            <span className={ruleNumber}>2</span>
+                            <span className={ruleText}>
+                                {m["howToPlay.rule2"]()}
+                            </span>
+                        </li>
+                        <li className={rule}>
+                            <span className={ruleNumber}>3</span>
+                            <span className={ruleText}>
+                                {m["howToPlay.rule3"]()}
+                            </span>
+                        </li>
+                    </ol>
+                </div>
+                <RailwayView
+                    network="nl"
+                    guesses={exampleGuesses}
+                    status="playing"
+                    className={heroRailway}
+                />
+            </div>
+            <div className={cn(shellContainer, "flex flex-col gap-14 py-14")}>
                 <section
                     aria-labelledby="how-to-play-example"
-                    className="flex flex-col gap-4"
+                    className="flex flex-col gap-5"
                 >
                     <h2 id="how-to-play-example" className={sectionTitle}>
                         {m["howToPlay.exampleTitle"]()}
@@ -58,7 +77,7 @@ export function HowToPlayPage() {
                 </section>
                 <section
                     aria-labelledby="how-to-play-legend"
-                    className="flex flex-col gap-4"
+                    className="flex flex-col gap-5"
                 >
                     <h2 id="how-to-play-legend" className={sectionTitle}>
                         {m["howToPlay.legendTitle"]()}
@@ -72,7 +91,7 @@ export function HowToPlayPage() {
                         {m["howToPlay.play"]()}
                     </Link>
                 </div>
-            </article>
+            </div>
         </main>
     );
 }

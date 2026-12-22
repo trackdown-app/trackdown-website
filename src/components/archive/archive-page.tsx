@@ -1,5 +1,6 @@
 import { m } from "@/paraglide/messages";
 import { cn } from "@/lib/utils";
+import { PageHero } from "@/components/layout/page-hero";
 import { shellContainer } from "@/components/layout/shell-container";
 import { ArchivePuzzleRow } from "@/components/archive/archive-puzzle-row";
 import type { NetworkId } from "@/lib/data/networks";
@@ -19,9 +20,8 @@ type ArchivePageProps = {
 
 /**
  * The archive (docs/archive.md): every puzzle so far, newest first, each with
- * the player's result on this device and a link that plays it. The design
- * draws no archive board, so the page takes How to play's title block and
- * the guess list's hairlines.
+ * the player's result on this device and a link that plays it, on the guess
+ * list's hairlines.
  */
 export function ArchivePage({
     network,
@@ -32,31 +32,28 @@ export function ArchivePage({
     const newestFirst = [...puzzles].reverse();
 
     return (
-        <main className={cn(shellContainer, "flex flex-col pt-10 pb-16")}>
-            <h1 className="font-condensed text-[clamp(44px,7vw,72px)] leading-[0.95] font-extrabold tracking-[-0.01em]">
-                {m["archive.title"]()}
-            </h1>
-            <p className="mt-5 max-w-[36em] text-[19px] leading-normal text-muted-foreground">
-                {m["archive.lead"]()}
-            </p>
-            {newestFirst.length > 0 ? (
-                <ol
-                    aria-label={m["archive.label"]()}
-                    className="mt-10 max-w-[720px] border-t border-rule"
-                >
-                    {newestFirst.map((puzzle) => (
-                        <ArchivePuzzleRow
-                            key={puzzle.number}
-                            network={network}
-                            puzzle={puzzle}
-                            isToday={puzzle.date === today}
-                            store={store}
-                        />
-                    ))}
-                </ol>
-            ) : (
-                <p className="mt-10 text-base">{m["archive.empty"]()}</p>
-            )}
+        <main>
+            <PageHero title={m["archive.title"]()} lead={m["archive.lead"]()} />
+            <div className={cn(shellContainer, "py-12")}>
+                {newestFirst.length > 0 ? (
+                    <ol
+                        aria-label={m["archive.label"]()}
+                        className="border-t border-rule"
+                    >
+                        {newestFirst.map((puzzle) => (
+                            <ArchivePuzzleRow
+                                key={puzzle.number}
+                                network={network}
+                                puzzle={puzzle}
+                                isToday={puzzle.date === today}
+                                store={store}
+                            />
+                        ))}
+                    </ol>
+                ) : (
+                    <p className="text-base">{m["archive.empty"]()}</p>
+                )}
+            </div>
         </main>
     );
 }

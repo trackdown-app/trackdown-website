@@ -108,10 +108,11 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * The design canvas's tokens (Web · Playing, its `t` object), light first.
- * `--td-*` are the design's names; the shadcn/ui roles below map onto them.
- * See docs/design-system.md, and `src/lib/theme-contrast.test.ts` for the
- * contrast check that reads these values.
+ * The design's tokens, light (day) first. `--td-*` are the design's names;
+ * the shadcn/ui roles below map onto them. See docs/design-system.md, and
+ * `src/lib/theme-contrast.test.ts` for the contrast check that reads these
+ * values. `src/lib/railway/railway-materials.ts` holds the model railway's
+ * own colours, matched to these by hand.
  *
  * `--radius` is 12px, so the scale in `@theme` gives the design's corners:
  * 8px (`rounded-sm`), 10px for buttons and list options (`rounded-md`),
@@ -121,29 +122,28 @@
 :root {
     color-scheme: light;
 
-    --td-bg: #f6f7f5;
+    --td-bg: #f8f8fd;
     --td-surface: #ffffff;
-    --td-rule: #d9ddda;
-    --td-ink: #15181c;
-    --td-muted: #4c535a;
-    --td-soft: #eef0ee;
-    --td-empty: #c4c9c5;
-    --td-grid: #e1e5e2;
+    --td-rule: #d6d5e8;
+    --td-ink: #17133f;
+    --td-muted: #4b4870;
+    --td-soft: #ecebf7;
+    --td-empty: #bbb9d6;
+    --td-grid: #e0dff0;
     --td-line-1: #2f45d8;
     --td-line-2: #b8236f;
     --td-line-3: #0b7f5a;
     --td-on-line: #ffffff;
-    --td-action: #15181c;
+    --td-action: #17133f;
     --td-on-action: #ffffff;
-    --td-shadow: rgb(21 24 28 / 0.14);
-    /* The answer plate (Web · Solved): the theme turned over, ink as its ground. */
-    --td-plate: #15181c;
-    --td-on-plate: #ffffff;
-    --td-plate-muted: #c9ced6;
-    --td-plate-line-1: #8394ff;
-    --td-plate-line-2: #f27ab6;
-    /* Not drawn by the design: an error red that passes 4.5:1 on bg, surface and soft. */
-    --td-danger: #b42318;
+    --td-shadow: rgb(23 19 63 / 0.18);
+    /* The ground of the header and of the top of every page, and what differs on it. */
+    --td-hero: #ffc629;
+    --td-hero-muted: #3d3560;
+    --td-hero-soft: #ffdc7a;
+    --td-hero-rule: #a87a00;
+    /* An error red that passes 4.5:1 on hero, bg, surface and soft. */
+    --td-danger: #a01c12;
 
     --radius: 0.75rem;
     --background: var(--td-bg);
@@ -171,27 +171,26 @@
 :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --td-bg: #14181d;
-    --td-surface: #1d2329;
-    --td-rule: #2e363e;
-    --td-ink: #eef1ee;
-    --td-muted: #a3abb3;
-    --td-soft: #262d35;
-    --td-empty: #4a535c;
-    --td-grid: #262d35;
-    --td-line-1: #8394ff;
+    --td-bg: #100d2b;
+    --td-surface: #1a1642;
+    --td-rule: #322c66;
+    --td-ink: #f2f0ff;
+    --td-muted: #b2add9;
+    --td-soft: #262057;
+    --td-empty: #544d8c;
+    --td-grid: #241f52;
+    --td-line-1: #8e9dff;
     --td-line-2: #f27ab6;
     --td-line-3: #4fd3a0;
-    --td-on-line: #14181d;
-    --td-action: #eef1ee;
-    --td-on-action: #14181d;
+    --td-on-line: #100d2b;
+    --td-action: #ffc629;
+    --td-on-action: #17133f;
     --td-shadow: rgb(0 0 0 / 0.5);
-    --td-plate: #eef1ee;
-    --td-on-plate: #14181d;
-    --td-plate-muted: #3e454c;
-    --td-plate-line-1: #2f45d8;
-    --td-plate-line-2: #b8236f;
-    --td-danger: #ff8a7a;
+    --td-hero: #221a70;
+    --td-hero-muted: #c5c0f0;
+    --td-hero-soft: #352b92;
+    --td-hero-rule: #6a60c4;
+    --td-danger: #ff9c8e;
 }
 
 /* Preserve system dark mode when JavaScript is disabled. */
@@ -199,27 +198,26 @@
     :root:not([data-theme]) {
         color-scheme: dark;
 
-        --td-bg: #14181d;
-        --td-surface: #1d2329;
-        --td-rule: #2e363e;
-        --td-ink: #eef1ee;
-        --td-muted: #a3abb3;
-        --td-soft: #262d35;
-        --td-empty: #4a535c;
-        --td-grid: #262d35;
-        --td-line-1: #8394ff;
+        --td-bg: #100d2b;
+        --td-surface: #1a1642;
+        --td-rule: #322c66;
+        --td-ink: #f2f0ff;
+        --td-muted: #b2add9;
+        --td-soft: #262057;
+        --td-empty: #544d8c;
+        --td-grid: #241f52;
+        --td-line-1: #8e9dff;
         --td-line-2: #f27ab6;
         --td-line-3: #4fd3a0;
-        --td-on-line: #14181d;
-        --td-action: #eef1ee;
-        --td-on-action: #14181d;
+        --td-on-line: #100d2b;
+        --td-action: #ffc629;
+        --td-on-action: #17133f;
         --td-shadow: rgb(0 0 0 / 0.5);
-        --td-plate: #eef1ee;
-        --td-on-plate: #14181d;
-        --td-plate-muted: #3e454c;
-        --td-plate-line-1: #2f45d8;
-        --td-plate-line-2: #b8236f;
-        --td-danger: #ff8a7a;
+        --td-hero: #221a70;
+        --td-hero-muted: #c5c0f0;
+        --td-hero-soft: #352b92;
+        --td-hero-rule: #6a60c4;
+        --td-danger: #ff9c8e;
     }
 }
 
@@ -250,11 +248,6 @@
     --color-on-line: var(--td-on-line);
     --color-action: var(--td-action);
     --color-on-action: var(--td-on-action);
-    --color-plate: var(--td-plate);
-    --color-on-plate: var(--td-on-plate);
-    --color-plate-muted: var(--td-plate-muted);
-    --color-plate-line-1: var(--td-plate-line-1);
-    --color-plate-line-2: var(--td-plate-line-2);
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -292,6 +285,40 @@
     :focus-visible {
         outline: 3px solid var(--ring);
         outline-offset: 3px;
+    }
+}
+
+/*
+ * The hero ground (docs/design-system.md#the-hero-ground): the header and the
+ * top of every page, signal yellow by day and indigo by night. It redeclares
+ * the roles that differ on it, so a component inside keeps its utilities.
+ */
+@layer components {
+    .hero-ground {
+        --td-soft: var(--td-hero-soft);
+        --background: var(--td-hero);
+        --muted: var(--td-hero-soft);
+        --muted-foreground: var(--td-hero-muted);
+        --accent: var(--td-hero-soft);
+        --border: var(--td-hero-rule);
+        background-color: var(--td-hero);
+    }
+
+    /*
+     * The railway's still picture, where the browser cannot draw the live one
+     * (docs/railway.md#the-still-picture): in the same place at the same size
+     * as the scene, so from `lg` below the header and in the right 68%.
+     */
+    .railway-still {
+        background: var(--railway-day) right bottom / contain no-repeat content-box;
+
+        &:where([data-theme="dark"] *) {
+            background-image: var(--railway-night);
+        }
+        @media (width >= 64rem) {
+            padding: 84px max(0px, (100vw - 1440px) / 2) 0
+                calc(100% - max(0px, (100vw - 1440px) / 2) - min(100vw, 1440px) * 0.68);
+        }
     }
 }
 

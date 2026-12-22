@@ -2,14 +2,13 @@ import type { Ref } from "react";
 import { m } from "@/paraglide/messages";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { LogoMark } from "@/components/layout/logo-mark";
 
-type AnswerPlateProps = {
+type AnswerTitleProps = {
     /** The line above the answer: how the game went. */
     outcome: string;
     /** The mystery station's name, once the reveal has answered. */
     station: string | null;
-    /** The reveal did not answer: the plate says so and offers to ask again. */
+    /** The reveal did not answer: a line says so and offers to ask again. */
     failed: boolean;
     onRetry: () => void;
     /** The page's heading, the station, for moving focus to it. */
@@ -17,32 +16,28 @@ type AnswerPlateProps = {
 };
 
 /**
- * The answer plate from the design's Web · Solved board
- * (docs/game.md#the-answer-plate): the theme turned over, the logo mark with
- * its bar filled, how the game went, and the mystery station as the page's
- * heading. Until the reveal answers, a bar holds the station's place.
+ * The answer in the hero (docs/game.md#solved-and-missed): how it went, and
+ * the mystery station as the page's heading. Until the reveal answers, a bar
+ * holds the station's place.
  */
-export function AnswerPlate({
+export function AnswerTitle({
     outcome,
     station,
     failed,
     onRetry,
     headingRef,
-}: AnswerPlateProps) {
+}: AnswerTitleProps) {
     return (
         // `ph-no-capture` keeps PostHog autocapture from recording the revealed
         // mystery station name.
-        <div className="ph-no-capture flex flex-col gap-2.5 rounded-xl bg-plate px-6 pt-7 pb-8 text-on-plate sm:px-9">
-            <div className="flex flex-wrap items-center gap-3">
-                <LogoMark tone="plate" className="h-5 w-10" />
-                <span className="text-lg font-medium text-plate-muted">
-                    {outcome}
-                </span>
-            </div>
+        <div className="ph-no-capture flex flex-col gap-3">
+            <p className="text-xl leading-snug font-semibold text-foreground">
+                {outcome}
+            </p>
             <h1
                 ref={headingRef}
                 tabIndex={-1}
-                className="font-condensed text-[clamp(52px,9vw,112px)] leading-[0.9] font-extrabold tracking-[-0.01em] focus-visible:outline-plate-line-1"
+                className="font-condensed text-[clamp(56px,8vw,112px)] lg:max-w-[6.4em] leading-[0.86] font-extrabold tracking-[-0.015em] wrap-break-word"
             >
                 {station ?? (
                     <>
@@ -54,7 +49,7 @@ export function AnswerPlate({
                         <span
                             aria-hidden="true"
                             className={cn(
-                                "block h-[0.9em] w-[6em] max-w-full rounded-lg bg-plate-muted/20",
+                                "block h-[0.86em] w-[5em] max-w-full rounded-lg bg-foreground/15",
                                 !failed && "motion-safe:animate-pulse",
                             )}
                         />
@@ -67,11 +62,7 @@ export function AnswerPlate({
                     className="mt-2 flex flex-wrap items-center gap-4 text-base"
                 >
                     <span>{m["gameOver.failed"]()}</span>
-                    <Button
-                        variant="outline"
-                        className="border-on-plate text-on-plate hover:bg-on-plate/10"
-                        onClick={onRetry}
-                    >
+                    <Button variant="outline" onClick={onRetry}>
                         {m["gameOver.retry"]()}
                     </Button>
                 </div>

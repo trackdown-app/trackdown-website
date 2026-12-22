@@ -1,22 +1,6 @@
 import { m } from "@/paraglide/messages";
 import { GuessList } from "@/components/game/guess-list";
-import type { ListedGuess } from "@/lib/game/trip-line";
-
-/**
- * The example from the design's iOS · How to play board: a guess of
- * Maastricht, 2h 25m from the mystery station, an IC for 2h 02m, a change
- * at an unknown station and a last ride of 17 minutes.
- */
-const exampleGuess: ListedGuess = {
-    guess: "mt",
-    correct: false,
-    steps: [
-        { kind: "ride", train: "IC", minutes: 122 },
-        { kind: "change", station: null, minutes: 6 },
-        { kind: "ride", train: "SPR", minutes: 17 },
-    ],
-    totalMinutes: 145,
-};
+import { exampleGuesses } from "@/components/how-to-play/example-guess";
 
 const exampleStations = [{ code: "mt", name: "Maastricht" }];
 
@@ -27,10 +11,10 @@ const exampleStations = [{ code: "mt", name: "Maastricht" }];
  */
 export function ExampleTrip() {
     return (
-        <figure className="flex flex-col gap-4 rounded-3xl bg-surface p-5 sm:p-6">
+        <figure className="flex flex-col gap-4">
             <GuessList
                 network="nl"
-                guesses={[exampleGuess]}
+                guesses={exampleGuesses}
                 stations={exampleStations}
             />
             <figcaption className="max-w-[36em] text-[15px] leading-[1.4] text-muted-foreground">

@@ -47,15 +47,16 @@ export const Route = createRootRouteWithContext<RouterContext>()({
                 name: "description",
                 content: m["seo.description"](),
             },
-            // The browser's toolbar on a phone, in the page's background.
+            // The browser's toolbar on a phone, in the header's ground
+            // (`--td-hero`).
             {
                 name: "theme-color",
-                content: "#f6f7f5",
+                content: "#ffc629",
                 media: "(prefers-color-scheme: light)",
             },
             {
                 name: "theme-color",
-                content: "#15181c",
+                content: "#221a70",
                 media: "(prefers-color-scheme: dark)",
             },
         ],

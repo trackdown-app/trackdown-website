@@ -26,6 +26,9 @@ const config = defineConfig(({ mode }) => {
             // `/api/v1/meta`. Only lands in a bundle whose code reads it.
             "import.meta.env.TRACKDOWN_DATA_REF": JSON.stringify(dataRef),
         },
+        // The model railway's worker imports three.js only once it knows it
+        // can draw (docs/railway.md#the-worker), which takes a module worker.
+        worker: { format: "es" },
         plugins: [
             // Compiles `messages/` into `src/paraglide/` (docs/i18n.md).
             paraglideVitePlugin(paraglideCompilerOptions),

@@ -16,19 +16,19 @@ The game works with a keyboard and a screen reader and loads fast on a phone ([i
 | Largest Contentful Paint | 2.5s or less |
 | Cumulative Layout Shift | 0.1 or less |
 | Total Blocking Time | 200ms or less |
-| Scripts, compressed | 360 KB or less (PostHog's included, which loads after the page) |
+| Scripts, compressed | 500 KB or less (PostHog's and the model railway's included, which load after the page) |
 | Fonts | 175 KB or less |
 | Stylesheet | 12 KB or less |
 | Document | 32 KB or less |
-| Everything | 600 KB or less |
+| Everything | 720 KB or less |
 
-The byte budgets sit about a tenth above what the page downloads today, so a new dependency or font weight has to be a choice. Measured locally on the fixture's build: Performance 99 to 100, LCP 1.5 to 1.7s, CLS 0, TBT under 30ms, scripts about 326 KB and fonts 160 KB.
+The byte budgets sit about a tenth above what the page downloads today, so a new dependency or font weight has to be a choice. Measured locally on the fixture's build: LCP 1.7s, CLS 0, scripts about 458 KB and fonts 160 KB. About 120 KB of the scripts is three.js for the [model railway](railway.md#the-worker), downloaded once the page has loaded and is idle, so it does not hold up the first paint or a guess. Total Blocking Time depends on the machine: measure the commit before a change on the same one to compare.
 
 ## The pages
 
 `e2e/pages.ts` names the pages axe checks, each at its Dutch path and under `/en`, `/de` and `/fr` (`pageLocales`):
 
-- the game, `/nl`, while playing, and the same page once solved (`GameOver`, [game.md](game.md#solved-and-missed));
+- the game, `/nl`, while playing, and the same page once solved (`GameOverHero`, [game.md](game.md#solved-and-missed));
 - How to play, `/hoe-te-spelen`;
 - the archive, `/nl/archief`, and an archive puzzle, `/nl/archief/1`;
 - About, Privacy and Terms (`/over`, `/privacy`, `/voorwaarden`);
@@ -94,6 +94,7 @@ Lighthouse cannot move the browser's clock. On its runs the countdown has alread
 - It throttles for real (`throttlingMethod: devtools`) rather than simulating. On localhost every script has arrived before the first paint, and Lighthouse's simulation then counts all of them into the largest paint: it reported an LCP of 3.6s for a page a throttled phone paints in 1.5s.
 - A build that is not production asks search engines not to index it ([seo.md](seo.md)), so the `is-crawlable` audit is skipped.
 - `blockedUrlPatterns` keeps Lighthouse off PostHog's proxy.
+- `chromeFlags` lets Chrome draw WebGL in software, so a machine without a graphics card, such as CI's, measures the model railway as most visitors get it. Without them it would get the [still picture](railway.md#the-still-picture), which comes after the page has loaded and counts as its largest paint. So the budgets do not cover a visitor who gets that picture: their text and game are there as soon, the picture later.
 
 ### In CI
 
