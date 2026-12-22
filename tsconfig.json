@@ -1,17 +1,13 @@
 {
-  "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    "eslint.config.mts",
-    "vite.config.ts"
-  ],
+  "include": ["**/*.ts", "**/*.tsx"],
   "exclude": ["node_modules", ".output", ".nitro", ".trackdown-data"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",
     "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["vite/client", "node"],
+    /* Not all of Bun's types: production runs on Node, without the Bun global */
+    "types": ["vite/client", "node", "bun-types/vitest"],
     "paths": {
       "@/*": ["./src/*"]
     },

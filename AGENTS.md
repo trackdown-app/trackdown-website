@@ -28,7 +28,7 @@
 - `README.md` is a short landing page and an index; the substance lives in `docs/`.
 - Keep `docs/` in step with the code in the same change. A change to behaviour, a route, an environment variable, a script or a workflow is not done until the matching doc says the new truth.
 - Which doc owns what:
-  - `docs/getting-started.md`: prerequisites, scripts, the verify loop, generated code, the stack.
+  - `docs/getting-started.md`: prerequisites, scripts, linting and formatting, unit tests, the verify loop, generated code, the stack.
   - `docs/data-loading.md`: server functions and TanStack Query, the query client in `src/router.tsx`, the `*.queries.ts` factories, how a route loads and reads them.
   - `docs/data.md`: the game data's files and zod schemas, the network registry, the server-only loader and its cache, the fixture, `data:check`.
   - `docs/api.md`: the services in `src/lib/game/`, their server functions and REST routes under `/api/v1`, the shared schemas, the error format, versioning, the table of operations.

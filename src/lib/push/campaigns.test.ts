@@ -491,6 +491,11 @@ describe("sendSlot", () => {
     });
 
     it("sends to a zone that was not known when the campaign was made", async () => {
+        // Bun lists the zone below; Node, which runs the site, does not.
+        const zones = Intl.supportedValuesOf("timeZone");
+        vi.spyOn(Intl, "supportedValuesOf").mockReturnValue(
+            zones.filter((zone) => zone !== "Etc/GMT+12"),
+        );
         const { id } = await create({ delivery: tomorrowNine });
         await register({ timeZone: "Etc/GMT+12" });
 

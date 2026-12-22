@@ -75,7 +75,11 @@ function collectNeedles(data: TreeFile[]): Needles {
         needles.byHash.set(hash(file.content), file.path);
         // `nl/to/alf.json` is `to/alf.json` inside its network's folder.
         const inNetwork = file.path.split("/").slice(1).join("/");
-        needles.byName.set(inNetwork !== "" ? inNetwork : file.path, file.path);
+        const name = inNetwork !== "" ? inNetwork : file.path;
+        // Every network has a `stations.json`; the first one stands for them all.
+        if (!needles.byName.has(name)) {
+            needles.byName.set(name, file.path);
+        }
 
         if (extname(file.path) !== ".json") {
             continue;

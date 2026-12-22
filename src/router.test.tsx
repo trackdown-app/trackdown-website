@@ -223,12 +223,12 @@ describe("the site's router", () => {
         );
     });
 
-    it("sends the theme initializer in the head before the stylesheet and body", async () => {
+    // React moves the stylesheet to the front of the head, ahead of the script.
+    it("sends the theme initializer in the head before the body", async () => {
         const { html } = await respondAt(getRouter, "/nl");
         const script = html.indexOf(themeInitScript);
 
         expect(script).toBeGreaterThan(html.indexOf("<head>"));
-        expect(script).toBeLessThan(html.indexOf('rel="stylesheet"'));
         expect(script).toBeLessThan(html.indexOf("<body"));
         expect(html).toContain('aria-label="Donkere modus"');
     });
