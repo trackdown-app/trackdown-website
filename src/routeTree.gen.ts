@@ -31,9 +31,11 @@ import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1AttestRouteImport } from './routes/api/v1/attest'
 import { Route as ApiV1MetaRouteImport } from './routes/api/v1/meta'
 import { Route as ApiV1OpenapiDotjsonRouteImport } from './routes/api/v1/openapi[.]json'
+import { Route as ApiInternalNotificationsArmRouteImport } from './routes/api/internal/notifications/arm'
 import { Route as ApiV1NetworkStationsRouteImport } from './routes/api/v1/$network/stations'
 import { Route as ApiV1AttestChallengeRouteImport } from './routes/api/v1/attest/challenge'
 import { Route as ApiV1DevicesDeviceTokenRouteImport } from './routes/api/v1/devices/$deviceToken'
+import { Route as ApiInternalNotificationsIdSendRouteImport } from './routes/api/internal/notifications/$id/send'
 import { Route as ApiV1NetworkPuzzlesIndexRouteImport } from './routes/api/v1/$network/puzzles/index'
 import { Route as ApiV1NetworkPuzzlesTodayRouteImport } from './routes/api/v1/$network/puzzles/today'
 import { Route as ApiV1NetworkPuzzlesNumberGuessesRouteImport } from './routes/api/v1/$network/puzzles/$number/guesses'
@@ -149,6 +151,12 @@ const ApiV1OpenapiDotjsonRoute = ApiV1OpenapiDotjsonRouteImport.update({
   path: '/api/v1/openapi.json',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalNotificationsArmRoute =
+  ApiInternalNotificationsArmRouteImport.update({
+    id: '/api/internal/notifications/arm',
+    path: '/api/internal/notifications/arm',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1NetworkStationsRoute = ApiV1NetworkStationsRouteImport.update({
   id: '/api/v1/$network/stations',
   path: '/api/v1/$network/stations',
@@ -164,6 +172,12 @@ const ApiV1DevicesDeviceTokenRoute = ApiV1DevicesDeviceTokenRouteImport.update({
   path: '/api/v1/devices/$deviceToken',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiInternalNotificationsIdSendRoute =
+  ApiInternalNotificationsIdSendRouteImport.update({
+    id: '/api/internal/notifications/$id/send',
+    path: '/api/internal/notifications/$id/send',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1NetworkPuzzlesIndexRoute =
   ApiV1NetworkPuzzlesIndexRouteImport.update({
     id: '/api/v1/$network/puzzles/',
@@ -212,9 +226,11 @@ export interface FileRoutesByFullPath {
   '/api/v1/meta': typeof ApiV1MetaRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/$network/archief/': typeof NetworkArchiefIndexRoute
+  '/api/internal/notifications/arm': typeof ApiInternalNotificationsArmRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
   '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
+  '/api/internal/notifications/$id/send': typeof ApiInternalNotificationsIdSendRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles/': typeof ApiV1NetworkPuzzlesIndexRoute
   '/api/v1/$network/puzzles/$number/guesses': typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -242,9 +258,11 @@ export interface FileRoutesByTo {
   '/api/v1/meta': typeof ApiV1MetaRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/$network/archief': typeof NetworkArchiefIndexRoute
+  '/api/internal/notifications/arm': typeof ApiInternalNotificationsArmRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
   '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
+  '/api/internal/notifications/$id/send': typeof ApiInternalNotificationsIdSendRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles': typeof ApiV1NetworkPuzzlesIndexRoute
   '/api/v1/$network/puzzles/$number/guesses': typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -274,9 +292,11 @@ export interface FileRoutesById {
   '/api/v1/meta': typeof ApiV1MetaRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/$network/archief/': typeof NetworkArchiefIndexRoute
+  '/api/internal/notifications/arm': typeof ApiInternalNotificationsArmRoute
   '/api/v1/$network/stations': typeof ApiV1NetworkStationsRoute
   '/api/v1/attest/challenge': typeof ApiV1AttestChallengeRoute
   '/api/v1/devices/$deviceToken': typeof ApiV1DevicesDeviceTokenRoute
+  '/api/internal/notifications/$id/send': typeof ApiInternalNotificationsIdSendRoute
   '/api/v1/$network/puzzles/today': typeof ApiV1NetworkPuzzlesTodayRoute
   '/api/v1/$network/puzzles/': typeof ApiV1NetworkPuzzlesIndexRoute
   '/api/v1/$network/puzzles/$number/guesses': typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -307,9 +327,11 @@ export interface FileRouteTypes {
     | '/api/v1/meta'
     | '/api/v1/openapi.json'
     | '/$network/archief/'
+    | '/api/internal/notifications/arm'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
     | '/api/v1/devices/$deviceToken'
+    | '/api/internal/notifications/$id/send'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles/'
     | '/api/v1/$network/puzzles/$number/guesses'
@@ -337,9 +359,11 @@ export interface FileRouteTypes {
     | '/api/v1/meta'
     | '/api/v1/openapi.json'
     | '/$network/archief'
+    | '/api/internal/notifications/arm'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
     | '/api/v1/devices/$deviceToken'
+    | '/api/internal/notifications/$id/send'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles'
     | '/api/v1/$network/puzzles/$number/guesses'
@@ -368,9 +392,11 @@ export interface FileRouteTypes {
     | '/api/v1/meta'
     | '/api/v1/openapi.json'
     | '/$network/archief/'
+    | '/api/internal/notifications/arm'
     | '/api/v1/$network/stations'
     | '/api/v1/attest/challenge'
     | '/api/v1/devices/$deviceToken'
+    | '/api/internal/notifications/$id/send'
     | '/api/v1/$network/puzzles/today'
     | '/api/v1/$network/puzzles/'
     | '/api/v1/$network/puzzles/$number/guesses'
@@ -397,8 +423,10 @@ export interface RootRouteChildren {
   ApiV1AttestRoute: typeof ApiV1AttestRouteWithChildren
   ApiV1MetaRoute: typeof ApiV1MetaRoute
   ApiV1OpenapiDotjsonRoute: typeof ApiV1OpenapiDotjsonRoute
+  ApiInternalNotificationsArmRoute: typeof ApiInternalNotificationsArmRoute
   ApiV1NetworkStationsRoute: typeof ApiV1NetworkStationsRoute
   ApiV1DevicesDeviceTokenRoute: typeof ApiV1DevicesDeviceTokenRoute
+  ApiInternalNotificationsIdSendRoute: typeof ApiInternalNotificationsIdSendRoute
   ApiV1NetworkPuzzlesTodayRoute: typeof ApiV1NetworkPuzzlesTodayRoute
   ApiV1NetworkPuzzlesIndexRoute: typeof ApiV1NetworkPuzzlesIndexRoute
   ApiV1NetworkPuzzlesNumberGuessesRoute: typeof ApiV1NetworkPuzzlesNumberGuessesRoute
@@ -561,6 +589,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1OpenapiDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/internal/notifications/arm': {
+      id: '/api/internal/notifications/arm'
+      path: '/api/internal/notifications/arm'
+      fullPath: '/api/internal/notifications/arm'
+      preLoaderRoute: typeof ApiInternalNotificationsArmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/$network/stations': {
       id: '/api/v1/$network/stations'
       path: '/api/v1/$network/stations'
@@ -580,6 +615,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/devices/$deviceToken'
       fullPath: '/api/v1/devices/$deviceToken'
       preLoaderRoute: typeof ApiV1DevicesDeviceTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/internal/notifications/$id/send': {
+      id: '/api/internal/notifications/$id/send'
+      path: '/api/internal/notifications/$id/send'
+      fullPath: '/api/internal/notifications/$id/send'
+      preLoaderRoute: typeof ApiInternalNotificationsIdSendRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/$network/puzzles/': {
@@ -661,8 +703,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AttestRoute: ApiV1AttestRouteWithChildren,
   ApiV1MetaRoute: ApiV1MetaRoute,
   ApiV1OpenapiDotjsonRoute: ApiV1OpenapiDotjsonRoute,
+  ApiInternalNotificationsArmRoute: ApiInternalNotificationsArmRoute,
   ApiV1NetworkStationsRoute: ApiV1NetworkStationsRoute,
   ApiV1DevicesDeviceTokenRoute: ApiV1DevicesDeviceTokenRoute,
+  ApiInternalNotificationsIdSendRoute: ApiInternalNotificationsIdSendRoute,
   ApiV1NetworkPuzzlesTodayRoute: ApiV1NetworkPuzzlesTodayRoute,
   ApiV1NetworkPuzzlesIndexRoute: ApiV1NetworkPuzzlesIndexRoute,
   ApiV1NetworkPuzzlesNumberGuessesRoute: ApiV1NetworkPuzzlesNumberGuessesRoute,

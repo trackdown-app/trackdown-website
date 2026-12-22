@@ -2,7 +2,7 @@
 
 The iOS app can get push notifications: news, a new network joining the game, or news of one upcoming network. The app registers its APNs device token with the server, and the server keeps the tokens in Upstash Redis, sorted into sets by topic, APNs environment and time zone, so a sender reads exactly the tokens it needs. `src/lib/push/apns.ts` sends a push through Apple's APNs.
 
-Scheduling and sending campaigns is the next step (issue #121); this page covers the registration, the store and the APNs client it builds on.
+A [campaign](#campaigns) is one notification for many devices, sent right away or scheduled through Upstash QStash: at one instant for everyone, or at the same local time in every time zone. Nothing makes campaigns yet: the admin API and page come with issue #123, on `createCampaign` and `cancelCampaign`.
 
 ## Registering a device
 
@@ -88,6 +88,84 @@ const results = await apns?.sendAll([
 - **Headers**: `apns-topic` (the bundle ID), `apns-push-type` (`alert`, or `background`), `apns-priority` (10 for an alert, 5 for background), and `apns-expiration` and `apns-collapse-id` when given. A payload over 4 KB is refused before it is sent.
 - **A refused token is dropped**: `410 Unregistered` and `400 BadDeviceToken` call `forgetRefusedDevice`, which takes the token out of the store, unless the app registered it again after APNs' timestamp. Any other refusal is logged (`APNs request failed`, with the status) and the token kept.
 - **It never throws**: each notification answers `sent` (with `apns-id`), `invalid-token` or `failed` (with the status and APNs' reason, or `ConnectionFailed`, `Timeout`, `PayloadTooLarge`, `InvalidTokenFormat`).
+- **`retryable`** on a `failed` answer says whether sending it again is safe: APNs answered 429 or a 5xx, or no connection was ever made. A request that went out without an answer (`Timeout`, a connection lost) may have arrived, so it is not.
+
+## Campaigns
+
+`src/lib/push/campaigns.ts` makes, sends and cancels campaigns; `campaign-schemas.ts` says what one is (`createCampaignInputSchema`):
+
+- **`content`**: a title (up to 100 characters) and a body (up to 500) per locale. English is required; a locale left out gets the English text.
+- **`audience`**: `{ kind: "everyone" }`, every registered device whatever its topics, or `{ kind: "filtered", topics?, networks?, locales? }`. A device must match every list given, with any one of its values: `topics: ["news"], networks: ["nl", "be"]` is the news subscribers who play either network. A filter without a list is refused, so a forgotten filter never reaches everyone.
+- **`link`**: the page it opens, a path on the site such as `/ret` or `/nl/archief/150`. Never another host.
+- **`delivery`**: one of
+    - `{ mode: "instant", at? }`: one moment for everyone, an ISO time with its offset. Without `at`, now. A past `at` is refused.
+    - `{ mode: "local", localTime, ifPassed }`: when the clock on the device says `localTime` (`2026-12-25T09:00`). In a zone where that moment had passed when the campaign was made, `ifPassed: "send"` sends right away and `"skip"` leaves the zone out.
+- **Its status**: `scheduled` until the first slot starts, `sending` until the last is finished, then `sent`; or `cancelled`.
+- **Its counts**: `sentCount` is the devices APNs accepted it for, `failedCount` the ones it could not be sent to, dead tokens included.
+
+### The payload
+
+The contract with the iOS app:
+
+```json
+{
+    "aps": {
+        "alert": { "title": "Trackdown", "body": "Rotterdam's metro is here" },
+        "sound": "default"
+    },
+    "link": "/ret",
+    "notificationId": "7f1c…"
+}
+```
+
+- **`link`** is always there: a path on the site, which the app opens when the notification is tapped.
+- **`notificationId`** is the campaign's id, a UUID.
+- **`apns-collapse-id`** is the campaign's id too, so the same campaign can never show twice on one device.
+- **`apns-expiration`** is 24 hours after sending (`expiresAfterMs`): a device that is offline longer never gets it.
+
+### Slots
+
+A slot is one UTC moment a campaign is sent at, named by that moment in milliseconds. `src/lib/push/campaign-slots.ts` works them out, from the runtime's own time zone data:
+
+- An `instant` delivery is one slot. A `local` one has a slot per moment, shared by every zone whose clock says `localTime` then: Amsterdam and Paris are one slot, Kolkata its own on the half hour. Zones where it already passed share the slot "now".
+- A time that is skipped when the clock goes forward moves forward by the gap: 02:30 becomes 03:30. A time that comes twice when it goes back is the first of the two.
+- Slots cover every zone the runtime knows, about 40 moments, not only the zones with a device today. A device that registers in a new zone after the campaign was made still gets it. A slot without devices costs one QStash message, out of 1,000 a day on the free plan.
+- The slot does not store its zones. The sender works them out again from the `zones` in Redis at that moment.
+
+### Scheduling
+
+Vercel's Hobby plan has only a daily cron, so QStash (`src/lib/push/qstash.ts`) calls the site back at each slot's moment.
+
+1. `createCampaign` stores the campaign, then queues every slot of the next 6 days in one batch, one message per slot, to `POST https://www.trackdown.nl/api/internal/notifications/{id}/send?slot={ms}`. QStash's free plan delays up to 7 days. If QStash refuses, the campaign is cancelled and `service_unavailable` is thrown, so trying again never sends twice.
+2. `GET /api/internal/notifications/arm` runs daily between 03:00 and 04:00 UTC (`crons` in `vite.config.ts`) and queues the slots that have come within 6 days. It also queues again a slot that is still unfinished 2 hours after its moment, such as when the site was down for all of QStash's tries. The cron runs once a day, so such a slot can go out up to about a day late.
+3. QStash calls the send route, which sends the slot. Any answer but a 2xx makes QStash try again, up to 3 times: after 12 seconds, 2.5 minutes and 30 minutes.
+
+Both routes are internal: not in `openapi.json`, and no client key.
+
+- **The send route** checks the `Upstash-Signature` against `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY`, for the public URL with its `slot`. It answers `{ "outcome": "sent" | "done" | "cancelled" | "missing" }` with 200, since none of those is worth a retry, 503 for QStash to try again, or 401.
+- **The cron route** takes `Authorization: Bearer $CRON_SECRET`, which Vercel sends. It answers `{ "queued", "failed" }`, with 503 when a campaign failed, or 401, also while the secret is unset.
+
+### Never twice
+
+`sendSlot` works in batches of 200 devices. For each batch, `claimScript` checks every device as it is now (audience and zone) and adds its token to `notification:{id}:sent` **before** anything is sent. A token already there is passed over, so a QStash retry, a slot delivered twice at once, or a device that moved to a later time zone never gets a second push.
+
+- A push APNs certainly did not take (`retryable`) is taken out of the set again, and the slot answers 503 for QStash to retry. On the last try it counts as failed.
+- A push that may have arrived stays claimed and counts as failed. The choice is to miss one rather than send it twice: a function that dies mid-batch loses at most that batch.
+
+### Cancelling
+
+`cancelCampaign` marks the campaign `cancelled` first and then deletes its QStash messages. A message that still arrives sends nothing, and a slot being sent stops at its next batch. If QStash does not delete them that is only logged; cancelling again tries again. A campaign already `sent` stays as it is.
+
+### The campaign keys
+
+Written only by the scripts in `src/lib/push/campaign-scripts.ts`, each one atomic step.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `notification:{id}` | Hash | `status`, `definition` (JSON: the content, audience, link, delivery, `createdBy` and `createdAt`), `sent` and `failed` |
+| `notification:{id}:slots` | Hash | Each slot (ms): `pending`, `queued:{QStash message id}` or `done` |
+| `notification:{id}:sent` | Set | The tokens claimed. Gone a week after the last claim (`sentKeptSeconds`), as the [privacy policy](about-privacy-terms.md#privacy-policy) says |
+| `notifications:open` | Set | The campaigns not yet sent or cancelled, for the daily cron |
 
 ## Configuration
 
@@ -98,6 +176,12 @@ const results = await apns?.sendAll([
 | `APNS_TEAM_ID` | The Apple Developer team ID. |
 | `APNS_BUNDLE_ID` | The app's bundle ID, `nl.trackdown.Trackdown`: the `apns-topic`. |
 | `APNS_PRIVATE_KEY` | The `.p8` file's PEM; its line breaks may be written as `\n`. |
+| `QSTASH_TOKEN` | Queues and deletes messages at QStash. Unset, no campaign can be made. |
+| `QSTASH_URL` | QStash's API, when the Upstash console lists one. |
+| `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | What QStash signs its calls with. While either is unset, the send route refuses every call. |
+| `CRON_SECRET` | The bearer token Vercel Cron sends. Unset, the cron route refuses every call. |
+
+QStash always calls the production site, so a campaign made on a local server with these set is never sent: production does not find it in its own Redis.
 
 All are Production only and Sensitive ([deploy.md](deploy.md#push-notifications)). The `.p8` key is made for Sandbox and Production, so one key sends to both environments.
 
@@ -105,11 +189,16 @@ All are Production only and Sensitive ([deploy.md](deploy.md#push-notifications)
 
 The token never reaches a log: the device route is logged as the template `/api/v1/devices/{deviceToken}` ([logging.md](logging.md)), and the operation's attributes keep only the network. The `push` logger writes `Push device store failed` (a Redis error, answered 503), `APNs request failed` and `APNs key is invalid`, with the error's type or the HTTP status and nothing else.
 
+Campaigns log `Push campaign store failed`, `Push campaign queue failed`, `Push campaign unqueue failed` (a cancel that left messages at QStash), `Push campaign arm failed` and `Push campaign call refused` (with `qstash_signature` or `cron_secret`), never the text, the id or a token.
+
 ## Tests
 
 The store's tests run the real Lua scripts: `LuaDeviceRedis` (`src/test/lua-device-redis.ts`) runs each `eval` on [fengari](https://github.com/fengari-lua/fengari), a Lua VM in JavaScript (a dev dependency, typed in `src/test/fengari.d.ts`), with `redis.call` answered from an in-memory store that keeps Redis's rules: an empty set or hash no longer exists, a missing value is `false` in Lua, and one script runs to its end before the next. fengari runs Lua 5.3 and Redis Lua 5.1; the scripts keep to what both run alike.
 
 - `src/lib/push/device-schemas.test.ts`: tokens of each length, case and shape; valid and invalid time zones, offsets and line breaks among them; the topics, `upcoming:de` known and an unknown network not; an unknown topic taken by the body and a malformed or 21st one refused; the registration body and its refusals.
 - `src/lib/push/devices.test.ts`, on `LuaDeviceRedis`: a registration's hash and sets in one script; topics, environment and zone changed, the token moving between sets and an emptied zone leaving `zones`; two registrations of one token at once ending in the last one's sets; a zone kept while another token has it; lower-case tokens, known topics once and canonical zones; no topics; a dropped topic leaving its set; a damaged hash's sets cleaned up; stale tokens dropped in the same script; removal, also of an unknown token; a refused token kept when registered again since, checked in one script; `pruneStaleDevices`' limit; `service_unavailable` without Redis and on a Redis error. On Upstash: the real client, its `fetch` stubbed as Upstash's pipeline endpoint, sends each call as one `EVAL` and its integer reply is read.
-- `src/lib/push/apns.test.ts`, against a fake HTTP/2 server (`node:http2`, unencrypted, on a free port): the request's path, headers and body and a JWT that verifies against the key; the provider token kept for 50 minutes and renewed after; one session per environment, reused; at most `concurrency` requests in flight; `410 Unregistered` and `400 BadDeviceToken` dropping the token with APNs' time, another refusal kept and logged; a new provider token after `ExpiredProviderToken`, and one renewal shared by five sends that saw it expire; an oversized payload never sent; an unreachable server and a timeout answered as failures; and the configuration read from the environment, a key that is not one giving `null`.
+- `src/lib/push/apns.test.ts`, against a fake HTTP/2 server (`node:http2`, unencrypted, on a free port): the request's path, headers and body and a JWT that verifies against the key; the provider token kept for 50 minutes and renewed after; one session per environment, reused; at most `concurrency` requests in flight; `410 Unregistered` and `400 BadDeviceToken` dropping the token with APNs' time, another refusal kept and logged; a new provider token after `ExpiredProviderToken`, and one renewal shared by five sends that saw it expire; an oversized payload never sent; an unreachable server and a timeout answered as failures; which failures are `retryable`; and the configuration read from the environment, a key that is not one giving `null`.
+- `src/lib/push/campaign-slots.test.ts`: a local time's moment in summer and winter, in half-hour and quarter-hour zones and at both ends of the day; gaps and repeated times when the clock changes; zones sharing a slot; passed times sent or skipped.
+- `src/lib/push/campaigns.test.ts`, on `LuaDeviceRedis` with QStash and APNs faked: what is stored and queued; the payload and the English fallback; the audience; a device that moved zone; a slot delivered twice, also at once; retries of only what APNs did not take; a failed write of the counts; cancelling before, during and after sending; the daily cron's later, overdue and failing slots; and the input's refusals.
+- `src/lib/push/campaign-handlers.test.ts`: QStash's signature (missing, another key's, another slot's, the next key's), the statuses that make it retry or stop, the cron secret, and the batch sent to QStash.
 - `src/lib/api/v1-handlers.test.ts` covers the routes: 204 without a body, 400, 503 without Redis, 405 naming `PUT, DELETE`, the rate limit and a call without the app's headers.

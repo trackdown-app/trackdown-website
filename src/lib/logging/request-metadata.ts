@@ -33,6 +33,8 @@ export function requestAttributes(request: Request): TelemetryAttributes {
     } else if (/^\/api\/v1\/devices\/[^/]+$/.test(path)) {
         // The token is never kept: it addresses one device.
         route = "/api/v1/devices/{deviceToken}";
+    } else if (/^\/api\/internal\/notifications\/[^/]+\/send$/.test(path)) {
+        route = "/api/internal/notifications/{id}/send";
     } else if (path.startsWith("/_serverFn/")) {
         route = "/_serverFn/{id}";
     } else if (path === "/admin/") {

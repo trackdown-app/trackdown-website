@@ -73,6 +73,16 @@ const config = defineConfig(({ mode }) => {
                     // `/**` rule would end routing before the server.
                     config: {
                         version: 3,
+                        // Queues the push notification slots that have come
+                        // within reach of QStash (docs/push.md#scheduling).
+                        // Vercel runs crons on Production only; the Hobby
+                        // plan allows one run a day.
+                        crons: [
+                            {
+                                path: "/api/internal/notifications/arm",
+                                schedule: "0 3 * * *",
+                            },
+                        ],
                         routes: [
                             {
                                 src: "/(.*)",

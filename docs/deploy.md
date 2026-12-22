@@ -22,6 +22,8 @@ The function runs in `fra1` (Frankfurt), the Vercel region closest to the Nether
 
 `vercel.config.routes` in the same options puts one route first in `.vercel/output/config.json`: the security headers on every answer, static files included, with `continue: true` so routing goes on to the files and the server ([errors-and-headers.md](errors-and-headers.md#static-files)). On a preview deployment (`VERCEL_ENV=preview`, set by Vercel) the Content-Security-Policy also allows the Vercel Toolbar.
 
+`vercel.config.crons` puts the site's one cron job in the same file: `GET /api/internal/notifications/arm`, daily at 03:00 UTC ([push.md](push.md#scheduling)). Vercel runs crons on Production only; the Hobby plan allows one run a day, some time within that hour.
+
 `.vercel/` is ignored by Git: it holds the build output and the local project link from `vercel link`.
 
 ## The game data
@@ -112,7 +114,7 @@ credentials are missing: required clients continue to fail closed.
 
 ### Push notifications
 
-The push device store and the APNs client ([push.md](push.md)) are Production only too, like App Attest. Every variable is Sensitive and set in Production alone (`vercel env add <name> production`):
+The push device store, the APNs client and the campaigns ([push.md](push.md)) are Production only too, like App Attest. Every variable is Sensitive and set in Production alone (`vercel env add <name> production`):
 
 | Variable                                             | Value                                                                   |
 | ---------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -121,8 +123,13 @@ The push device store and the APNs client ([push.md](push.md)) are Production on
 | `APNS_TEAM_ID`                                       | The Apple Developer team ID.                                            |
 | `APNS_BUNDLE_ID`                                     | `nl.trackdown.Trackdown`, the `apns-topic`.                             |
 | `APNS_PRIVATE_KEY`                                   | The `.p8` file's contents, PEM; its line breaks may be written as `\n`. |
+| `QSTASH_TOKEN`                                       | QStash's token, from the Upstash console.                               |
+| `QSTASH_URL`                                         | QStash's API URL, only when the console lists one.                      |
+| `QSTASH_CURRENT_SIGNING_KEY`                         | Checks that a call to the send route comes from QStash.                 |
+| `QSTASH_NEXT_SIGNING_KEY`                            | The key QStash moves to when the current one is rotated.                |
+| `CRON_SECRET`                                        | A random string, which Vercel sends with every cron call.               |
 
-In Preview, leave them unset: without Redis, `PUT` and `DELETE /api/v1/devices/{deviceToken}` answer `503 service_unavailable`, which the app treats as "try again later", and `apnsClientFromEnv()` is `null`. Nothing sends a push yet; the APNs variables are read once sending lands (issue #121).
+In Preview, leave them unset: without Redis, `PUT` and `DELETE /api/v1/devices/{deviceToken}` answer `503 service_unavailable`, which the app treats as "try again later", and `apnsClientFromEnv()` is `null`. No campaign can be made there, and the two internal routes answer 401.
 
 ### Production-only admin sign-in
 

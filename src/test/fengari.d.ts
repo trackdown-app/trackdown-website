@@ -21,6 +21,7 @@ declare module "fengari" {
         lua_pushinteger(state: LuaState, value: number): void;
         lua_pushboolean(state: LuaState, value: boolean): void;
         lua_rawseti(state: LuaState, index: number, position: number): void;
+        lua_rawgeti(state: LuaState, index: number, position: number): number;
         lua_setfield(state: LuaState, index: number, key: Uint8Array): void;
         lua_gettop(state: LuaState): number;
         lua_settop(state: LuaState, index: number): void;

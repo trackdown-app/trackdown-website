@@ -281,6 +281,7 @@ describe("ApnsClient", () => {
             outcome: "failed",
             status: 400,
             reason: "BadTopic",
+            retryable: false,
         });
         expect(onInvalidToken).not.toHaveBeenCalled();
         expect(console.warn).toHaveBeenCalledWith("[push] APNs request failed", {
@@ -352,6 +353,7 @@ describe("ApnsClient", () => {
             outcome: "failed",
             status: null,
             reason: "PayloadTooLarge",
+            retryable: false,
         });
         expect(apns.received).toHaveLength(0);
     });
@@ -368,6 +370,8 @@ describe("ApnsClient", () => {
             outcome: "failed",
             status: null,
             reason: "ConnectionFailed",
+            // It never left, so sending it again cannot send it twice.
+            retryable: true,
         });
     });
 
@@ -382,6 +386,24 @@ describe("ApnsClient", () => {
             outcome: "failed",
             status: null,
             reason: "Timeout",
+            // It may have arrived.
+            retryable: false,
+        });
+    });
+
+    it.each([
+        [429, "TooManyRequests"],
+        [503, "ServiceUnavailable"],
+    ])("calls a %i answer retryable", async (status, reason) => {
+        const apns = await fakeApns(refuse(status, { reason }));
+
+        const result = await client({ origin: apns.origin }).send(notification());
+
+        expect(result).toEqual({
+            outcome: "failed",
+            status,
+            reason,
+            retryable: true,
         });
     });
 });

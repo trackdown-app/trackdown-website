@@ -16,6 +16,8 @@ export class LuaDeviceRedis implements DeviceRedis {
     readonly hashes = new Map<string, Map<string, string>>();
     readonly sets = new Map<string, Set<string>>();
     readonly sortedSets = new Map<string, Map<string, number>>();
+    /** The seconds each key was last told to live; nothing expires here. */
+    readonly expiries = new Map<string, number>();
     /** How many scripts ran, to check a call took one step. */
     evals = 0;
 
@@ -40,7 +42,7 @@ export class LuaDeviceRedis implements DeviceRedis {
                 new Error(message == null ? "Lua error" : to_jsstring(message)),
             );
         }
-        return Promise.resolve(readReply(state, -1));
+        return Promise.resolve(readReply(state, lua.lua_gettop(state)));
     }
 
     /** The members of the set `key`, sorted; empty when there is none. */
@@ -100,6 +102,23 @@ export class LuaDeviceRedis implements DeviceRedis {
         switch (name.toUpperCase()) {
             case "HGETALL":
                 return [...(this.hashes.get(key) ?? [])].flat();
+            case "HGET":
+                return this.hashes.get(key)?.get(rest[0] ?? "") ?? null;
+            case "HINCRBY": {
+                const hash = this.hashes.get(key) ?? new Map<string, string>();
+                const field = rest[0] ?? "";
+                const value = Number(hash.get(field) ?? 0) + Number(rest[1]);
+                hash.set(field, String(value));
+                this.hashes.set(key, hash);
+                return value;
+            }
+            case "SUNION":
+                return [
+                    ...new Set([key, ...rest].flatMap((set) => this.members(set))),
+                ];
+            case "EXPIRE":
+                this.expiries.set(key, Number(rest[0]));
+                return 1;
             case "HSET": {
                 const hash = this.hashes.get(key) ?? new Map<string, string>();
                 let added = 0;
@@ -204,6 +223,19 @@ function readReply(state: LuaState, index: number): unknown {
     if (type === lua.LUA_TSTRING) {
         const value = lua.lua_tostring(state, index);
         return value == null ? null : to_jsstring(value);
+    }
+    if (type === lua.LUA_TTABLE) {
+        // A list ends at its first nil, as on Redis.
+        const list: Array<unknown> = [];
+        for (let position = 1; ; position += 1) {
+            lua.lua_rawgeti(state, index, position);
+            const item = readReply(state, lua.lua_gettop(state));
+            lua.lua_settop(state, -2);
+            if (item == null) {
+                return list;
+            }
+            list.push(item);
+        }
     }
     return null;
 }
