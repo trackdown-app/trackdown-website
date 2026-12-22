@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     keptSlotOfZone,
     localTimeToInstant,
+    previewSlots,
     slotOfZone,
     slotsOf,
     zoneSlotsOf,
@@ -10,6 +11,34 @@ import {
 function instant(localTime: string, zone: string): string {
     return new Date(localTimeToInstant(localTime, zone)).toISOString();
 }
+
+describe("previewSlots", () => {
+    it("keeps each zone at its own moment and marks the ones that passed", () => {
+        expect(
+            previewSlots(
+                "2026-12-24T09:00",
+                ["Europe/Amsterdam", "Europe/Paris", "Asia/Tokyo", "Asia/Kolkata"],
+                Date.parse("2026-12-24T08:00:00.000Z"),
+            ),
+        ).toEqual([
+            {
+                at: Date.parse("2026-12-24T00:00:00.000Z"),
+                zones: ["Asia/Tokyo"],
+                passed: true,
+            },
+            {
+                at: Date.parse("2026-12-24T03:30:00.000Z"),
+                zones: ["Asia/Kolkata"],
+                passed: true,
+            },
+            {
+                at: Date.parse("2026-12-24T08:00:00.000Z"),
+                zones: ["Europe/Amsterdam", "Europe/Paris"],
+                passed: false,
+            },
+        ]);
+    });
+});
 
 describe("localTimeToInstant", () => {
     it.each([

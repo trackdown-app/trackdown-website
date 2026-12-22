@@ -1,15 +1,22 @@
 import { z } from "@/lib/zod";
 import { networkIdSchema } from "@/lib/data/networks";
-import { pushTopicSchema } from "@/lib/push/device-schemas";
+import {
+    apnsEnvironmentSchema,
+    deviceTokenSchema,
+    pushTopicSchema,
+} from "@/lib/push/device-schemas";
 import { locales } from "@/paraglide/runtime";
 
 // What a push notification campaign is made of (docs/push.md#campaigns).
 // Holds no server code, so the admin page can read it.
 
+/** The most characters a title and a body take. */
+export const campaignTextLimits = { title: 100, body: 500 };
+
 /** The text of a notification in one language. */
 const campaignTextSchema = z.object({
-    title: z.string().trim().min(1).max(100),
-    body: z.string().trim().min(1).max(500),
+    title: z.string().trim().min(1).max(campaignTextLimits.title),
+    body: z.string().trim().min(1).max(campaignTextLimits.body),
 });
 
 export type CampaignText = z.output<typeof campaignTextSchema>;
@@ -21,6 +28,8 @@ export const campaignContentSchema = z.object({
     de: campaignTextSchema.optional(),
     fr: campaignTextSchema.optional(),
 });
+
+export type CampaignContent = z.output<typeof campaignContentSchema>;
 
 /**
  * Who gets it. `everyone` is every device with at least one topic; one
@@ -131,6 +140,30 @@ export type CampaignSlot = {
      */
     state: "pending" | "queued" | "done" | "missed";
 };
+
+/** How many devices an audience has right now, and in which time zones. */
+export type AudienceCount = {
+    total: number;
+    /** The time zones with at least one of them, by name. */
+    zones: ReadonlyArray<{ zone: string; devices: number }>;
+};
+
+/** A push to one device, to see a campaign's text before it is made. */
+export const testNotificationInputSchema = z.object({
+    deviceToken: deviceTokenSchema,
+    /** Where to send it when the store does not know the token; else its own is used. */
+    environment: apnsEnvironmentSchema,
+    /** The language to send; one left out of `content` is the English text. */
+    locale: z.enum(locales),
+    content: campaignContentSchema,
+    link: campaignLinkSchema,
+});
+
+export type TestNotificationInput = z.output<typeof testNotificationInputSchema>;
+
+/** What APNs said to a test. `reason` is its own word, such as `BadDeviceToken`. */
+export type TestNotificationResult =
+    { outcome: "sent" } | { outcome: "invalid-token" | "failed"; reason: string };
 
 export type Campaign = CampaignDefinition & {
     status: CampaignStatus;

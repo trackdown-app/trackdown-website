@@ -11,17 +11,24 @@ import {
     campaignStatusSchema,
 } from "@/lib/push/campaign-schemas";
 import type {
+    AudienceCount,
     Campaign,
+    CampaignAudience,
     CampaignDefinition,
     CampaignSlot,
     CreateCampaignInput,
+    TestNotificationInput,
+    TestNotificationResult,
 } from "@/lib/push/campaign-schemas";
 import {
     beginScript,
     cancelScript,
     claimScript,
+    countScript,
     createScript,
+    environmentScript,
     finishScript,
+    listScript,
     queuedScript,
     readScript,
     recordScript,
@@ -134,19 +141,21 @@ function slotState(value: string): CampaignSlot["state"] {
     return value.startsWith("queued:") ? "queued" : "pending";
 }
 
-/** The campaign `id`, or `null` when there is none. */
-export async function getCampaign(
-    id: string,
-    context: CampaignContext = campaignContext,
-): Promise<Campaign | null> {
-    const [status, definition, sent, failed, ...fields] = await run(
-        context,
-        readScript,
-        [id],
-    );
-    if (status == null) {
-        return null;
-    }
+/** How many campaigns the list holds, besides any older one still open. */
+export const listedCampaigns = 50;
+
+/** The number of values `append` (`campaign-scripts.ts`) puts before the slots. */
+const campaignHeadLength = 5;
+
+/** One campaign as `append` answers it: `campaignHeadLength` values, then its slots. */
+function parseCampaign([
+    status,
+    definition,
+    sent,
+    failed,
+    ,
+    ...fields
+]: ReadonlyArray<string>): Campaign {
     const slots: Array<CampaignSlot> = [];
     for (let index = 0; index + 1 < fields.length; index += 2) {
         slots.push({
@@ -161,6 +170,41 @@ export async function getCampaign(
         failedCount: Number(failed),
         slots: slots.sort((a, b) => a.at - b.at),
     };
+}
+
+/** The campaign `id`, or `null` when there is none. */
+export async function getCampaign(
+    id: string,
+    context: CampaignContext = campaignContext,
+): Promise<Campaign | null> {
+    const reply = await run(context, readScript, [id]);
+    return reply.length === 0 ? null : parseCampaign(reply);
+}
+
+/**
+ * The newest `listedCampaigns` campaigns and every older one still open,
+ * newest first. One that no longer parses is left out and logged, so it
+ * cannot hide the rest.
+ */
+export async function listCampaigns(
+    context: CampaignContext = campaignContext,
+): Promise<ReadonlyArray<Campaign>> {
+    const reply = await run(context, listScript, [listedCampaigns]);
+    const campaigns: Array<Campaign> = [];
+    let start = 0;
+    while (start < reply.length) {
+        const end =
+            start +
+            campaignHeadLength +
+            Number(reply[start + campaignHeadLength - 1]);
+        try {
+            campaigns.push(parseCampaign(reply.slice(start, end)));
+        } catch (error) {
+            log.error("Push campaign store failed", errorAttributes(error));
+        }
+        start = end;
+    }
+    return campaigns.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /** The campaign `id`, or `not_found`. */
@@ -280,6 +324,7 @@ export async function createCampaign(
         definition.id,
         JSON.stringify(campaignDefinitionSchema.parse(definition)),
         JSON.stringify(zoneSlots),
+        now,
         ...slots,
     ]);
     try {
@@ -371,12 +416,62 @@ export async function armCampaigns(
     return { queued, missed, failed };
 }
 
-/** The devices a slot may go to: the sets that hold them, and what each must match. */
-type Recipients = {
-    sets: ReadonlyArray<string>;
+/** What a device must match for an audience; an empty list is any. */
+type AudienceFilters = {
     topics: ReadonlyArray<string>;
     networks: ReadonlyArray<string>;
     locales: ReadonlyArray<string>;
+};
+
+function audienceFilters(audience: CampaignAudience): AudienceFilters {
+    return audience.kind === "everyone"
+        ? { topics: [], networks: [], locales: [] }
+        : {
+              topics: audience.topics ?? [],
+              networks: audience.networks ?? [],
+              locales: audience.locales ?? [],
+          };
+}
+
+/** The sets that hold every device `filters` may match, in any time zone. */
+function audienceSets({ topics }: AudienceFilters): ReadonlyArray<string> {
+    return topics.length > 0
+        ? topics.map((topic) => `topic:${topic}`)
+        : apnsEnvironmentSchema.options.map((name) => `devices:${name}`);
+}
+
+/**
+ * How many devices `audience` has right now, by time zone. The same match as
+ * a slot's claim, so it counts exactly who would get the campaign.
+ */
+export async function countAudience(
+    audience: CampaignAudience,
+    context: CampaignContext = campaignContext,
+): Promise<AudienceCount> {
+    const filters = audienceFilters(audience);
+    const reply = await run(
+        context,
+        countScript,
+        [
+            filters.topics.join(","),
+            filters.networks.join(","),
+            filters.locales.join(","),
+        ],
+        audienceSets(filters),
+    );
+    const zones: Array<{ zone: string; devices: number }> = [];
+    for (let index = 0; index + 1 < reply.length; index += 2) {
+        zones.push({ zone: reply[index] ?? "", devices: Number(reply[index + 1]) });
+    }
+    return {
+        total: zones.reduce((sum, { devices }) => sum + devices, 0),
+        zones: zones.sort((a, b) => a.zone.localeCompare(b.zone, "en")),
+    };
+}
+
+/** The devices a slot may go to: the sets that hold them, and what each must match. */
+type Recipients = AudienceFilters & {
+    sets: ReadonlyArray<string>;
     zones: ReadonlyArray<string>;
 };
 
@@ -387,11 +482,7 @@ async function recipientsOf(
     slot: number,
     context: CampaignContext,
 ): Promise<Recipients | null> {
-    const filters = {
-        topics: audience.kind === "filtered" ? (audience.topics ?? []) : [],
-        networks: audience.kind === "filtered" ? (audience.networks ?? []) : [],
-        locales: audience.kind === "filtered" ? (audience.locales ?? []) : [],
-    };
+    const filters = audienceFilters(audience);
     if (delivery.mode === "local") {
         const zones = await run(context, unionScript, [], ["zones"]);
         const slotZones = zones.filter(
@@ -405,14 +496,7 @@ async function recipientsOf(
                   zones: slotZones,
               };
     }
-    return {
-        ...filters,
-        sets:
-            filters.topics.length > 0
-                ? filters.topics.map((topic) => `topic:${topic}`)
-                : apnsEnvironmentSchema.options.map((name) => `devices:${name}`),
-        zones: [],
-    };
+    return { ...filters, sets: audienceSets(filters), zones: [] };
 }
 
 type Claimed = {
@@ -465,7 +549,7 @@ async function claim(
 
 /** The push of `campaign` for one device: the app's contract (docs/push.md#the-payload). */
 export function campaignNotification(
-    { id, content, link }: CampaignDefinition,
+    { id, content, link }: Pick<CampaignDefinition, "id" | "content" | "link">,
     { token, environment, locale }: Claimed,
     now: number,
 ): ApnsNotification {
@@ -481,6 +565,39 @@ export function campaignNotification(
         collapseId: id,
         expiresAt: new Date(now + expiresAfterMs),
     };
+}
+
+/**
+ * Sends one device what a campaign with this text and link would send it. A
+ * token the store knows goes to the environment it registered with, whatever
+ * `environment` says: the wrong one answers `BadDeviceToken`, which would
+ * drop a good device from the store. Nothing is kept or counted.
+ */
+export async function sendTestNotification(
+    { deviceToken, environment, locale, content, link }: TestNotificationInput,
+    context: CampaignContext = campaignContext,
+): Promise<TestNotificationResult> {
+    const apns = available(context.apns());
+    const token = deviceToken.toLowerCase();
+    const [registered] = await run(context, environmentScript, [token]);
+    const known = apnsEnvironmentSchema.safeParse(registered);
+    const [result] = await apns.sendAll([
+        campaignNotification(
+            { id: randomUUID(), content, link },
+            {
+                token,
+                environment: known.success ? known.data : environment,
+                locale,
+            },
+            context.now().getTime(),
+        ),
+    ]);
+    if (result == null) {
+        return { outcome: "failed", reason: "NoAnswer" };
+    }
+    return result.outcome === "sent"
+        ? { outcome: "sent" }
+        : { outcome: result.outcome, reason: result.reason };
 }
 
 /** What a delivery of a slot came to. */
