@@ -94,7 +94,7 @@ Lighthouse cannot move the browser's clock. On its runs the countdown has alread
 - It throttles for real (`throttlingMethod: devtools`) rather than simulating. On localhost every script has arrived before the first paint, and Lighthouse's simulation then counts all of them into the largest paint: it reported an LCP of 3.6s for a page a throttled phone paints in 1.5s.
 - A build that is not production asks search engines not to index it ([seo.md](seo.md)), so the `is-crawlable` audit is skipped.
 - `blockedUrlPatterns` keeps Lighthouse off PostHog's proxy.
-- `chromeFlags` lets Chrome draw WebGL in software, so a machine without a graphics card, such as CI's, measures the model railway as most visitors get it. Without them it would get the [still picture](railway.md#the-still-picture), which comes after the page has loaded and counts as its largest paint. So the budgets do not cover a visitor who gets that picture: their text and game are there as soon, the picture later.
+- `chromeFlags` lets Chrome draw WebGL in software, so a machine without a graphics card, such as CI's, measures the model railway as most visitors get it. `--disable-gpu-rasterization` keeps the page itself out of that software graphics card, which took 130 to 190ms to paint its first frame. Without the WebGL flags it would get the [still picture](railway.md#the-still-picture), which comes after the page has loaded and counts as its largest paint. So the budgets do not cover a visitor who gets that picture: their text and game are there as soon, the picture later.
 
 ### In CI
 

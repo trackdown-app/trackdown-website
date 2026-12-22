@@ -31,8 +31,10 @@ ci:
         - "*t.trackdown.nl*"
       # With WebGL drawn in software, so a machine without a graphics card
       # measures the model railway, as a visitor's phone draws it, and not
-      # the still picture it would get (docs/accessibility.md#lighthouse).
-      chromeFlags: --no-sandbox --headless=new --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist
+      # the still picture it would get. The page itself is not painted that
+      # way (--disable-gpu-rasterization): a graphics card played by the
+      # processor held up its first paint (docs/accessibility.md#lighthouse).
+      chromeFlags: --no-sandbox --headless=new --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --disable-gpu-rasterization
   assert:
     assertions:
       categories:performance: [error, { minScore: 0.9, aggregationMethod: median-run }]
