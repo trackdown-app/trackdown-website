@@ -112,6 +112,16 @@ export class LuaDeviceRedis implements DeviceRedis {
                 this.hashes.set(key, hash);
                 return value;
             }
+            case "HDEL": {
+                const hash = this.hashes.get(key);
+                const removed = rest.filter(
+                    (field) => hash?.delete(field) === true,
+                ).length;
+                if (hash?.size === 0) {
+                    this.hashes.delete(key);
+                }
+                return removed;
+            }
             case "SUNION":
                 return [
                     ...new Set([key, ...rest].flatMap((set) => this.members(set))),

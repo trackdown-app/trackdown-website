@@ -22,7 +22,7 @@ The function runs in `fra1` (Frankfurt), the Vercel region closest to the Nether
 
 `vercel.config.routes` in the same options puts one route first in `.vercel/output/config.json`: the security headers on every answer, static files included, with `continue: true` so routing goes on to the files and the server ([errors-and-headers.md](errors-and-headers.md#static-files)). On a preview deployment (`VERCEL_ENV=preview`, set by Vercel) the Content-Security-Policy also allows the Vercel Toolbar.
 
-`vercel.config.crons` puts the site's one cron job in the same file: `GET /api/internal/notifications/arm`, daily at 03:00 UTC ([push.md](push.md#scheduling)). Vercel runs crons on Production only; the Hobby plan allows one run a day, some time within that hour.
+`vercel.config.crons` puts the site's one cron job in the same file: `GET /api/internal/notifications/arm`, daily at 10:00 UTC ([push.md](push.md#scheduling)). Vercel runs crons on Production only; the Hobby plan allows one run a day, some time within that hour.
 
 `.vercel/` is ignored by Git: it holds the build output and the local project link from `vercel link`.
 

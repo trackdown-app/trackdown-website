@@ -105,7 +105,7 @@ async function campaignId(): Promise<string> {
             locale: "nl",
             timeZone: "Europe/Amsterdam",
             network: "nl",
-            topics: [],
+            topics: ["news"],
         },
         context,
     );

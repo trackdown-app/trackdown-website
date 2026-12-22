@@ -1,5 +1,5 @@
 import { generateKeyPairSync, verify } from "node:crypto";
-import { createServer } from "node:http2";
+import { constants, createServer } from "node:http2";
 import type {
     Http2Server,
     IncomingHttpHeaders,
@@ -11,6 +11,7 @@ import {
     apnsConfigFromEnv,
     maxPayloadBytes,
     providerTokenTtlMs,
+    sessionIdleMs,
 } from "@/lib/push/apns";
 import type { ApnsClientOptions, ApnsNotification } from "@/lib/push/apns";
 
@@ -390,6 +391,82 @@ describe("ApnsClient", () => {
             retryable: false,
         });
     });
+
+    it("opens a new session after a timeout, as the old one may be dead", async () => {
+        const slow = "cd".repeat(32);
+        const apns = await fakeApns((stream, { headers }) => {
+            if (headers[":path"] !== `/3/device/${slow}`) {
+                ok(stream);
+            }
+        });
+        const apnsClient = client({ origin: apns.origin, timeoutMs: 50 });
+
+        await apnsClient.send(notification({ deviceToken: slow }));
+        const result = await apnsClient.send(notification());
+
+        expect(result.outcome).toBe("sent");
+        expect(apns.sessions()).toBe(2);
+    });
+
+    it("lets other requests end on a session that timed out", async () => {
+        const slow = "cd".repeat(32);
+        const apns = await fakeApns((stream, { headers }) => {
+            if (headers[":path"] !== `/3/device/${slow}`) {
+                // Answers its headers in time and the rest after the timeout.
+                stream.respond({ ":status": 200, "apns-id": "id-1" });
+                setTimeout(() => stream.write(" "), 30);
+                setTimeout(() => stream.end(), 80);
+            }
+        });
+
+        const results = await client({ origin: apns.origin, timeoutMs: 60 }).sendAll(
+            [notification({ deviceToken: slow }), notification()],
+        );
+
+        expect(results.map(({ outcome }) => outcome)).toEqual(["failed", "sent"]);
+    });
+
+    it("replaces a session that was idle for more than a minute", async () => {
+        const apns = await fakeApns();
+        let now = 1_766_000_000_000;
+        const apnsClient = client({ origin: apns.origin, now: () => now });
+
+        await apnsClient.send(notification());
+        now += sessionIdleMs;
+        await apnsClient.send(notification());
+        expect(apns.sessions()).toBe(1);
+        now += sessionIdleMs + 1;
+        await apnsClient.send(notification());
+
+        expect(apns.sessions()).toBe(2);
+        expect(apns.received).toHaveLength(3);
+    });
+
+    it.each([
+        // Refused, as past a GOAWAY: certainly not processed.
+        [constants.NGHTTP2_REFUSED_STREAM, true],
+        [constants.NGHTTP2_INTERNAL_ERROR, false],
+    ])(
+        "calls a stream reset with code %i retryable: %s",
+        async (code, retryable) => {
+            const apns = await fakeApns((stream) => {
+                // The server's own end of the stream errors with the code too.
+                stream.on("error", () => {});
+                stream.close(code);
+            });
+
+            const result = await client({ origin: apns.origin }).send(
+                notification(),
+            );
+
+            expect(result).toEqual({
+                outcome: "failed",
+                status: null,
+                reason: "ConnectionFailed",
+                retryable,
+            });
+        },
+    );
 
     it.each([
         [429, "TooManyRequests"],

@@ -7,11 +7,14 @@ import {
     cancelCampaign,
     createCampaign,
     expiresAfterMs,
+    getCampaign,
     overdueAfterMs,
     queueHorizonMs,
     sendSlot,
     sentKeptSeconds,
+    slotLeaseMs,
 } from "@/lib/push/campaigns";
+import { beginScript } from "@/lib/push/campaign-scripts";
 import type { CampaignContext } from "@/lib/push/campaigns";
 import type { RegisterDeviceInput } from "@/lib/push/device-schemas";
 import { registerDevice } from "@/lib/push/devices";
@@ -206,7 +209,45 @@ describe("createCampaign", () => {
 
         expect(redis.members("notifications:open")).toEqual([]);
         publish = () => Promise.resolve([]);
-        expect(await armCampaigns(context)).toEqual({ queued: 0, failed: 0 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 0,
+            missed: 0,
+            failed: 0,
+        });
+    });
+
+    it("never sends a campaign it reported as failed, even when Redis is down", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const evaluate = redis.eval.bind(redis);
+        let down = false;
+        vi.spyOn(redis, "eval").mockImplementation((script, keys, args) =>
+            down
+                ? Promise.reject(new Error("fetch failed"))
+                : evaluate(script, keys, args),
+        );
+        const queueAll = publish;
+        publish = (messages) => {
+            down = true;
+            return queueAll(messages);
+        };
+
+        await expect(create()).rejects.toMatchObject({
+            code: "service_unavailable",
+        });
+        down = false;
+
+        expect(unqueued).toEqual([`msg-${start.getTime()}`]);
+        now = new Date(start.getTime() + day);
+        expect(await armCampaigns(context)).toEqual({
+            queued: 0,
+            missed: 0,
+            failed: 0,
+        });
+        // Its message, had QStash kept it, finds a draft.
+        await expect(
+            send(published[0]?.id ?? "", start.getTime()),
+        ).rejects.toMatchObject({ code: "service_unavailable" });
+        expect(pushes).toEqual([]);
     });
 
     it("is unavailable without Redis, QStash or APNs, as on Preview", async () => {
@@ -311,8 +352,16 @@ describe("sendSlot", () => {
     it("sends once when QStash delivers a slot twice, also at once", async () => {
         const { id } = await create();
 
-        await Promise.all([send(id, start.getTime()), send(id, start.getTime())]);
+        const outcomes = await Promise.allSettled([
+            send(id, start.getTime()),
+            send(id, start.getTime()),
+        ]);
 
+        // The second is told to come back later.
+        expect(outcomes.map(({ status }) => status)).toEqual([
+            "fulfilled",
+            "rejected",
+        ]);
         expect(await send(id, start.getTime())).toBe("done");
         expect(pushedTokens()).toEqual(Object.values(tokens));
         expect(redis.hash(`notification:${id}`)).toMatchObject({ sent: "3" });
@@ -345,6 +394,110 @@ describe("sendSlot", () => {
             sent: "2",
             failed: "1",
         });
+    });
+
+    it("does not let a second delivery finish a slot whose pushes are given back", async () => {
+        const { id } = await create();
+        const { apns } = context;
+        let second: Promise<unknown> = Promise.resolve();
+        answer = () => busy;
+        const overlapping: CampaignContext = {
+            ...context,
+            apns: () => ({
+                sendAll: async (notifications) => {
+                    second = send(id, start.getTime()).catch(
+                        (error: unknown) => error,
+                    );
+                    await second;
+                    return (await apns()?.sendAll(notifications)) ?? [];
+                },
+            }),
+        };
+
+        await expect(
+            sendSlot({ id, slot: start.getTime(), lastAttempt: false }, overlapping),
+        ).rejects.toMatchObject({ code: "service_unavailable" });
+        expect(await second).toMatchObject({ code: "service_unavailable" });
+        answer = () => accepted;
+
+        expect(await send(id, start.getTime())).toBe("sent");
+        expect(redis.hash(`notification:${id}`)).toMatchObject({
+            sent: "3",
+            failed: "0",
+        });
+    });
+
+    it("takes over a slot whose run died once its lease has ended", async () => {
+        const { id } = await create();
+        const slot = String(start.getTime());
+        await redis.eval(
+            beginScript,
+            [],
+            [id, slot, "dead", slot, String(start.getTime() + slotLeaseMs)],
+        );
+
+        await expect(send(id, start.getTime())).rejects.toMatchObject({
+            code: "service_unavailable",
+        });
+        now = new Date(start.getTime() + slotLeaseMs);
+
+        expect(await send(id, start.getTime())).toBe("sent");
+    });
+
+    it("sends and counts once when the Redis client repeats every call", async () => {
+        const { id } = await create();
+        const evaluate = redis.eval.bind(redis);
+        vi.spyOn(redis, "eval").mockImplementation(async (script, keys, args) => {
+            // The first answer was lost, though the script ran.
+            await evaluate(script, keys, args);
+            return evaluate(script, keys, args);
+        });
+
+        expect(await send(id, start.getTime())).toBe("sent");
+
+        expect(pushedTokens()).toEqual(Object.values(tokens));
+        expect(redis.hash(`notification:${id}`)).toMatchObject({
+            status: "sent",
+            sent: "3",
+            failed: "0",
+        });
+    });
+
+    it.each([
+        { kind: "everyone" } as const,
+        { kind: "filtered", locales: ["nl"] } as const,
+    ])("passes over a device without topics for %j", async (audience) => {
+        await register({ topics: [] });
+        const { id } = await createCampaign(
+            createCampaignInputSchema.parse({ ...input(), audience }),
+            "bram",
+            context,
+        );
+
+        await send(id, start.getTime());
+
+        expect(pushedTokens()).not.toContain(tokens.amsterdam);
+    });
+
+    it("sends to a zone that was not known when the campaign was made", async () => {
+        const { id } = await create({ delivery: tomorrowNine });
+        await register({ timeZone: "Etc/GMT+12" });
+
+        // Pago Pago's slot, the nearest there is.
+        await send(id, Date.parse("2026-12-25T20:00:00.000Z"));
+
+        expect(pushedTokens()).toEqual([tokens.amsterdam]);
+    });
+
+    it("misses a local time that is long over instead of sending at night", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const { id } = await create({ delivery: tomorrowNine });
+        const slot = Date.parse("2026-12-25T08:00:00.000Z");
+        now = new Date(slot + overdueAfterMs + 1);
+
+        expect(await send(id, slot)).toBe("missed");
+        expect(await send(id, slot)).toBe("done");
+        expect(pushes).toEqual([]);
     });
 
     it("counts them as failed on the last attempt", async () => {
@@ -476,11 +629,23 @@ describe("armCampaigns", () => {
         });
 
         now = new Date(start.getTime() + day);
-        expect(await armCampaigns(context)).toEqual({ queued: 0, failed: 0 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 0,
+            missed: 0,
+            failed: 0,
+        });
         now = new Date(start.getTime() + 2 * day);
-        expect(await armCampaigns(context)).toEqual({ queued: 1, failed: 0 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 1,
+            missed: 0,
+            failed: 0,
+        });
         now = new Date(start.getTime() + 3 * day);
-        expect(await armCampaigns(context)).toEqual({ queued: 0, failed: 0 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 0,
+            missed: 0,
+            failed: 0,
+        });
 
         expect(published).toEqual([{ id, slot: at }]);
     });
@@ -490,11 +655,39 @@ describe("armCampaigns", () => {
         published = [];
 
         now = new Date(start.getTime() + overdueAfterMs);
-        expect(await armCampaigns(context)).toEqual({ queued: 0, failed: 0 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 0,
+            missed: 0,
+            failed: 0,
+        });
         now = new Date(start.getTime() + overdueAfterMs + 1);
-        expect(await armCampaigns(context)).toEqual({ queued: 1, failed: 0 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 1,
+            missed: 0,
+            failed: 0,
+        });
 
         expect(published).toEqual([{ id, slot: start.getTime() }]);
+    });
+
+    it("gives up on local times that are over, which ends the campaign", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const { id, slots } = await create({ delivery: tomorrowNine });
+        published = [];
+        now = new Date(start.getTime() + 3 * day);
+
+        expect(await armCampaigns(context)).toEqual({
+            queued: 0,
+            missed: slots.length,
+            failed: 0,
+        });
+
+        expect(published).toEqual([]);
+        expect(await getCampaign(id, context)).toMatchObject({
+            status: "sent",
+            sentCount: 0,
+        });
+        expect(redis.members("notifications:open")).toEqual([]);
     });
 
     it("goes on with the next campaign when one fails", async () => {
@@ -509,7 +702,11 @@ describe("armCampaigns", () => {
                 ? Promise.reject(new Error("fetch failed"))
                 : queueAll(messages);
 
-        expect(await armCampaigns(context)).toEqual({ queued: 1, failed: 1 });
+        expect(await armCampaigns(context)).toEqual({
+            queued: 1,
+            missed: 0,
+            failed: 1,
+        });
         expect(published.map(({ id }) => id)).toEqual([second.id]);
     });
 });

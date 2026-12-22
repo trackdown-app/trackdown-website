@@ -25,9 +25,11 @@ import {
     queuedScript,
     readScript,
     recordScript,
+    releaseScript,
     unionScript,
 } from "@/lib/push/campaign-scripts";
-import { knownZones, slotOfZone, slotsOf } from "@/lib/push/campaign-slots";
+import { keptSlotOfZone, slotsOf, zoneSlotsOf } from "@/lib/push/campaign-slots";
+import type { ZoneSlots } from "@/lib/push/campaign-slots";
 import { deviceRedisFromEnv } from "@/lib/push/device-redis";
 import type { DeviceRedis } from "@/lib/push/device-redis";
 import { apnsEnvironmentSchema } from "@/lib/push/device-schemas";
@@ -58,6 +60,13 @@ export const expiresAfterMs = 24 * hourMs;
 
 /** How long who got a campaign is kept after its last push: a week. */
 export const sentKeptSeconds = 7 * 24 * 60 * 60;
+
+/**
+ * How long a run holds its slot: longer than Vercel's Hobby plan lets a
+ * function run (300 s), and shorter than QStash's last wait, so a retry
+ * still gets a slot whose run died.
+ */
+export const slotLeaseMs = 6 * 60 * 1000;
 
 /** Devices claimed, sent to and counted together. A crash loses at most one batch. */
 const batchSize = 200;
@@ -119,8 +128,8 @@ function parseDefinition(json: string | undefined): CampaignDefinition {
 }
 
 function slotState(value: string): CampaignSlot["state"] {
-    if (value === "done") {
-        return "done";
+    if (value === "done" || value === "missed") {
+        return value;
     }
     return value.startsWith("queued:") ? "queued" : "pending";
 }
@@ -181,19 +190,21 @@ async function dropMessages(
     }
 }
 
-/** Queues `slots` of the campaign `id` at QStash and notes their messages. */
+/**
+ * Queues `slots` of the campaign `id` at QStash and notes their messages,
+ * which also makes a draft `scheduled`, even without a slot to queue yet.
+ */
 async function queueSlots(
     id: string,
     slots: ReadonlyArray<number>,
     context: CampaignContext,
 ): Promise<void> {
-    if (slots.length === 0) {
-        return;
-    }
     const queue = available(context.queue());
-    let messageIds: ReadonlyArray<string>;
+    let messageIds: ReadonlyArray<string> = [];
     try {
-        messageIds = await queue.publish(slots.map((slot) => ({ id, slot })));
+        if (slots.length > 0) {
+            messageIds = await queue.publish(slots.map((slot) => ({ id, slot })));
+        }
     } catch (error) {
         log.error("Push campaign queue failed", errorAttributes(error));
         throw new ApiError(
@@ -222,8 +233,9 @@ async function queueSlots(
  * Stores a campaign and queues every slot of the next 6 days; the daily cron
  * (`armCampaigns`) queues later ones. A local time gets a slot in every time
  * zone there is, not only those with a device today, so a device that
- * registers in a new zone meanwhile gets it as well. When the slots cannot
- * be queued the campaign is cancelled, so trying again never sends twice.
+ * registers in a new zone meanwhile gets it as well. The campaign is a
+ * `draft`, which nothing sends, until its slots are queued. So when this
+ * fails, trying again never sends twice, even if Redis is what failed.
  */
 export async function createCampaign(
     input: CreateCampaignInput,
@@ -249,6 +261,8 @@ export async function createCampaign(
                   ...(await run(context, unionScript, [], ["zones"])),
               ]
             : [];
+    const zoneSlots =
+        delivery.mode === "local" ? zoneSlotsOf(delivery, zones, now) : {};
     const slots = slotsOf(delivery, zones, now).map(({ at }) => at);
     if (slots.length === 0) {
         throw new ApiError(
@@ -265,6 +279,7 @@ export async function createCampaign(
     await run(context, createScript, [
         definition.id,
         JSON.stringify(campaignDefinitionSchema.parse(definition)),
+        JSON.stringify(zoneSlots),
         ...slots,
     ]);
     try {
@@ -274,7 +289,11 @@ export async function createCampaign(
             context,
         );
     } catch (error) {
-        await cancelCampaign(definition.id, context);
+        try {
+            await cancelCampaign(definition.id, context);
+        } catch {
+            // Redis is down (logged): it stays a draft.
+        }
         throw error;
     }
     return requireCampaign(definition.id, context);
@@ -294,35 +313,62 @@ export async function cancelCampaign(
     return requireCampaign(id, context);
 }
 
+/** Whether `slot` should have been finished by `now`. */
+function isOverdue(slot: number, now: number): boolean {
+    return slot < now - overdueAfterMs;
+}
+
+/** Gives up on a slot whose local time is over: a late push could come at night. */
+async function missSlot(
+    id: string,
+    slot: number,
+    context: CampaignContext,
+): Promise<void> {
+    log.warn("Push campaign slot missed");
+    await run(context, finishScript, [id, slot, "missed"]);
+}
+
 /**
  * The daily cron: queues every slot that has come within 6 days, and again
- * every slot whose moment passed without it being finished, such as when
- * QStash gave up. One campaign's failure does not stop the others.
+ * every instant slot whose moment passed without it being finished, such as
+ * when QStash gave up. A local time that is over is `missed` instead. One
+ * campaign's failure does not stop the others.
  */
 export async function armCampaigns(
     context: CampaignContext = campaignContext,
-): Promise<{ queued: number; failed: number }> {
+): Promise<{ queued: number; missed: number; failed: number }> {
     const now = context.now().getTime();
     let queued = 0;
+    let missed = 0;
     let failed = 0;
     for (const id of await run(context, unionScript, [], ["notifications:open"])) {
         try {
             const campaign = await requireCampaign(id, context);
-            const due = campaign.slots
-                .filter(({ at, state }) =>
-                    state === "pending"
-                        ? at <= now + queueHorizonMs
-                        : state === "queued" && at < now - overdueAfterMs,
-                )
-                .map(({ at }) => at);
-            await queueSlots(id, due, context);
-            queued += due.length;
+            const due: Array<number> = [];
+            for (const { at, state } of campaign.slots) {
+                if (state === "done" || state === "missed") {
+                    continue;
+                }
+                if (isOverdue(at, now) && campaign.delivery.mode === "local") {
+                    await missSlot(id, at, context);
+                    missed += 1;
+                } else if (
+                    isOverdue(at, now) ||
+                    (state === "pending" && at <= now + queueHorizonMs)
+                ) {
+                    due.push(at);
+                }
+            }
+            if (due.length > 0) {
+                await queueSlots(id, due, context);
+                queued += due.length;
+            }
         } catch (error) {
             log.error("Push campaign arm failed", errorAttributes(error));
             failed += 1;
         }
     }
-    return { queued, failed };
+    return { queued, missed, failed };
 }
 
 /** The devices a slot may go to: the sets that hold them, and what each must match. */
@@ -337,6 +383,7 @@ type Recipients = {
 /** Whom `slot` of `campaign` goes to, or `null` when no device is in its zones. */
 async function recipientsOf(
     { audience, delivery, createdAt }: CampaignDefinition,
+    zoneSlots: ZoneSlots,
     slot: number,
     context: CampaignContext,
 ): Promise<Recipients | null> {
@@ -346,9 +393,9 @@ async function recipientsOf(
         locales: audience.kind === "filtered" ? (audience.locales ?? []) : [],
     };
     if (delivery.mode === "local") {
-        const zones = knownZones(await run(context, unionScript, [], ["zones"]));
+        const zones = await run(context, unionScript, [], ["zones"]);
         const slotZones = zones.filter(
-            (zone) => slotOfZone(delivery, zone, createdAt) === slot,
+            (zone) => keptSlotOfZone(zoneSlots, delivery, zone, createdAt) === slot,
         );
         return slotZones.length === 0
             ? null
@@ -380,15 +427,19 @@ const claimedSchema = z.object({
     locale: z.enum(locales),
 });
 
+const zoneSlotsSchema = z.record(z.string(), z.number().nullable());
+
 /** Claims those of `tokens` to send to, or `null` once the campaign stopped. */
 async function claim(
     id: string,
+    claimId: string,
     recipients: Recipients,
     tokens: ReadonlyArray<string>,
     context: CampaignContext,
 ): Promise<ReadonlyArray<Claimed> | null> {
     const [outcome, ...fields] = await run(context, claimScript, [
         id,
+        claimId,
         sentKeptSeconds,
         recipients.topics.join(","),
         recipients.networks.join(","),
@@ -433,27 +484,90 @@ export function campaignNotification(
 }
 
 /** What a delivery of a slot came to. */
-export type SlotOutcome = "sent" | "done" | "cancelled" | "missing";
+export type SlotOutcome = "sent" | "done" | "cancelled" | "missing" | "missed";
 
 /**
- * Sends one slot, when QStash calls for it. It reads the devices as they are
- * now and claims each in `notification:{id}:sent` before it sends, so a
- * retry or a second delivery passes over it. Only a push APNs certainly did
- * not take is given back and tried again: this then throws
- * `service_unavailable` for QStash to retry, until the `lastAttempt`, which
- * counts it as failed. A push that may have arrived is never sent again.
+ * Sends one slot, when QStash calls for it. It leases the slot, so a second
+ * delivery meanwhile throws `service_unavailable` for QStash to come back
+ * later. A local time that is long over is `missed`, not sent.
  */
 export async function sendSlot(
     { id, slot, lastAttempt }: { id: string; slot: number; lastAttempt: boolean },
     context: CampaignContext = campaignContext,
 ): Promise<SlotOutcome> {
     const apns = available(context.apns());
-    const [begun, json] = await run(context, beginScript, [id, slot]);
+    const now = context.now().getTime();
+    const runId = randomUUID();
+    const [begun, definitionJson, zonesJson] = await run(context, beginScript, [
+        id,
+        slot,
+        runId,
+        now,
+        now + slotLeaseMs,
+    ]);
+    if (begun === "busy") {
+        throw new ApiError(
+            "service_unavailable",
+            "this slot is being sent, or its notification is still being made",
+        );
+    }
     if (begun !== "started") {
         return begun === "done" || begun === "cancelled" ? begun : "missing";
     }
-    const definition = parseDefinition(json);
-    const recipients = await recipientsOf(definition, slot, context);
+    try {
+        const definition = parseDefinition(definitionJson);
+        if (definition.delivery.mode === "local" && isOverdue(slot, now)) {
+            await missSlot(id, slot, context);
+            return "missed";
+        }
+        return await sendLeasedSlot(
+            {
+                definition,
+                zoneSlots: zoneSlotsSchema.parse(JSON.parse(zonesJson ?? "{}")),
+                slot,
+                runId,
+                lastAttempt,
+            },
+            apns,
+            context,
+        );
+    } catch (error) {
+        try {
+            await run(context, releaseScript, [id, slot, runId]);
+        } catch {
+            // Logged; the lease ends on its own.
+        }
+        throw error;
+    }
+}
+
+/**
+ * Sends a slot this run has leased. It reads the devices as they are now and
+ * claims each in `notification:{id}:sent` before it sends, so a retry passes
+ * over it. Only a push APNs certainly did not take is given back and tried
+ * again: this then throws `service_unavailable` for QStash to retry, until
+ * the `lastAttempt`, which counts it as failed. A push that may have arrived
+ * is never sent again.
+ */
+async function sendLeasedSlot(
+    {
+        definition,
+        zoneSlots,
+        slot,
+        runId,
+        lastAttempt,
+    }: {
+        definition: CampaignDefinition;
+        zoneSlots: ZoneSlots;
+        slot: number;
+        runId: string;
+        lastAttempt: boolean;
+    },
+    apns: Pick<ApnsClient, "sendAll">,
+    context: CampaignContext,
+): Promise<SlotOutcome> {
+    const { id } = definition;
+    const recipients = await recipientsOf(definition, zoneSlots, slot, context);
     const tokens =
         recipients == null
             ? []
@@ -464,8 +578,10 @@ export async function sendSlot(
         recipients != null && start < tokens.length;
         start += batchSize
     ) {
+        const claimId = `${runId}:${start}`;
         const claimed = await claim(
             id,
+            claimId,
             recipients,
             tokens.slice(start, start + batchSize),
             context,
@@ -489,6 +605,8 @@ export async function sendSlot(
         const sent = results.filter(({ outcome }) => outcome === "sent").length;
         await run(context, recordScript, [
             id,
+            slot,
+            claimId,
             sent,
             claimed.length - sent - released.length,
             ...released.map(({ token }) => token),
@@ -501,6 +619,6 @@ export async function sendSlot(
             "APNs did not take every push; try this slot again",
         );
     }
-    await run(context, finishScript, [id, slot]);
+    await run(context, finishScript, [id, slot, "done"]);
     return "sent";
 }

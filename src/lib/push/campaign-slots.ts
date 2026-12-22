@@ -99,6 +99,57 @@ export function slotOfZone(
     return delivery.ifPassed === "send" ? createdAt : null;
 }
 
+/** The slot (ms) of each zone as the campaign was made; `null` is left out. */
+export type ZoneSlots = Readonly<Record<string, number | null>>;
+
+/** `slotOfZone` for every zone of `zones` the runtime knows, to keep with the campaign. */
+export function zoneSlotsOf(
+    delivery: Extract<CampaignDelivery, { mode: "local" }>,
+    zones: Iterable<string>,
+    createdAt: number,
+): ZoneSlots {
+    return Object.fromEntries(
+        knownZones(new Set(zones)).map((zone) => [
+            zone,
+            slotOfZone(delivery, zone, createdAt),
+        ]),
+    );
+}
+
+/**
+ * The slot `zone` is sent in, from the `kept` slots, so newer time zone data
+ * moves no zone out of its slot. A zone that was not known then gets the
+ * slot nearest to its own moment. `null` when it is left out.
+ */
+export function keptSlotOfZone(
+    kept: ZoneSlots,
+    delivery: Extract<CampaignDelivery, { mode: "local" }>,
+    zone: string,
+    createdAt: number,
+): number | null {
+    const known = kept[zone];
+    if (known !== undefined) {
+        return known;
+    }
+    if (knownZones([zone]).length === 0) {
+        return null;
+    }
+    const moment = slotOfZone(delivery, zone, createdAt);
+    if (moment == null) {
+        return null;
+    }
+    let nearest: number | null = null;
+    for (const at of Object.values(kept)) {
+        if (
+            at != null &&
+            (nearest == null || Math.abs(at - moment) < Math.abs(nearest - moment))
+        ) {
+            nearest = at;
+        }
+    }
+    return nearest;
+}
+
 export type Slot = { at: number; zones: ReadonlyArray<string> };
 
 /**

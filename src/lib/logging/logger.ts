@@ -20,6 +20,7 @@ type Message =
     | "Push campaign queue failed"
     | "Push campaign unqueue failed"
     | "Push campaign arm failed"
+    | "Push campaign slot missed"
     | "Push campaign call refused"
     | "APNs request failed"
     | "APNs key is invalid"

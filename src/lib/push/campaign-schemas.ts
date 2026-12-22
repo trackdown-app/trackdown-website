@@ -23,11 +23,12 @@ export const campaignContentSchema = z.object({
 });
 
 /**
- * Who gets it. `everyone` is every registered device. `filtered` is every
- * device that matches each list given, with any one of that list's values:
- * `topics: ["news"], networks: ["nl", "be"]` is the news subscribers who
- * play either network. At least one list, so a forgotten filter never
- * reaches everyone.
+ * Who gets it. `everyone` is every device with at least one topic; one
+ * without any asked for nothing and never gets a campaign, as the privacy
+ * policy says. `filtered` is every such device that matches each list given,
+ * with any one of that list's values: `topics: ["news"], networks: ["nl",
+ * "be"]` is the news subscribers who play either network. At least one list,
+ * so a forgotten filter never reaches everyone.
  */
 export const campaignAudienceSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("everyone") }),
@@ -104,12 +105,14 @@ export const campaignDefinitionSchema = createCampaignInputSchema.extend({
 export type CampaignDefinition = z.output<typeof campaignDefinitionSchema>;
 
 /**
+ * - `draft`: still being made, or making it failed; never sent.
  * - `scheduled`: no slot has started.
  * - `sending`: at least one slot has started, and one is still to finish.
- * - `sent`: every slot is done.
+ * - `sent`: every slot is done or missed.
  * - `cancelled`: nothing more is sent.
  */
 export const campaignStatusSchema = z.enum([
+    "draft",
     "scheduled",
     "sending",
     "sent",
@@ -122,8 +125,11 @@ export type CampaignStatus = z.output<typeof campaignStatusSchema>;
 export type CampaignSlot = {
     /** The moment (ms), which also names the slot. */
     at: number;
-    /** `pending` waits for the daily cron; `queued` is a QStash message. */
-    state: "pending" | "queued" | "done";
+    /**
+     * `pending` waits for the daily cron; `queued` is a QStash message;
+     * `missed` is a local time that was over before it could be finished.
+     */
+    state: "pending" | "queued" | "done" | "missed";
 };
 
 export type Campaign = CampaignDefinition & {

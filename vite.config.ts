@@ -76,11 +76,12 @@ const config = defineConfig(({ mode }) => {
                         // Queues the push notification slots that have come
                         // within reach of QStash (docs/push.md#scheduling).
                         // Vercel runs crons on Production only; the Hobby
-                        // plan allows one run a day.
+                        // plan allows one run a day. By day in Europe, as it
+                        // also sends again what was missed.
                         crons: [
                             {
                                 path: "/api/internal/notifications/arm",
-                                schedule: "0 3 * * *",
+                                schedule: "0 10 * * *",
                             },
                         ],
                         routes: [

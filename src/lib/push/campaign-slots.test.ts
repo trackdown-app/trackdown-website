@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { localTimeToInstant, slotOfZone, slotsOf } from "@/lib/push/campaign-slots";
+import {
+    keptSlotOfZone,
+    localTimeToInstant,
+    slotOfZone,
+    slotsOf,
+    zoneSlotsOf,
+} from "@/lib/push/campaign-slots";
 
 function instant(localTime: string, zone: string): string {
     return new Date(localTimeToInstant(localTime, zone)).toISOString();
@@ -49,6 +55,44 @@ describe("localTimeToInstant", () => {
             expect(instant(localTime, zone)).toBe(expected);
         },
     );
+});
+
+describe("keptSlotOfZone", () => {
+    const createdAt = Date.parse("2026-12-24T08:00:00.000Z");
+    const delivery = {
+        mode: "local",
+        localTime: "2026-12-25T09:00",
+        ifPassed: "skip",
+    } as const;
+    const amsterdam = Date.parse("2026-12-25T08:00:00.000Z");
+    const pagoPago = Date.parse("2026-12-25T20:00:00.000Z");
+
+    it("keeps a zone in the slot it was given, whatever the data says now", () => {
+        const kept = { "Europe/Amsterdam": pagoPago, "Asia/Tokyo": null };
+
+        expect(keptSlotOfZone(kept, delivery, "Europe/Amsterdam", createdAt)).toBe(
+            pagoPago,
+        );
+        expect(keptSlotOfZone(kept, delivery, "Asia/Tokyo", createdAt)).toBeNull();
+    });
+
+    it("gives a zone it did not know the nearest slot", () => {
+        const kept = zoneSlotsOf(
+            delivery,
+            ["Europe/Amsterdam", "Pacific/Pago_Pago"],
+            createdAt,
+        );
+
+        expect(keptSlotOfZone(kept, delivery, "Etc/GMT+12", createdAt)).toBe(
+            pagoPago,
+        );
+        expect(keptSlotOfZone(kept, delivery, "Europe/London", createdAt)).toBe(
+            amsterdam,
+        );
+        expect(
+            keptSlotOfZone(kept, delivery, "Mars/Olympus_Mons", createdAt),
+        ).toBeNull();
+    });
 });
 
 describe("slotsOf", () => {

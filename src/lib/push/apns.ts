@@ -28,6 +28,12 @@ export const apnsOrigins: Readonly<Record<ApnsEnvironment, string>> = {
  */
 export const providerTokenTtlMs = 50 * 60 * 1000;
 
+/**
+ * A session unused for this long is replaced instead of reused: a frozen
+ * function or a router may have dropped its connection without a word.
+ */
+export const sessionIdleMs = 60 * 1000;
+
 /** The largest payload APNs takes for an alert, in bytes. */
 export const maxPayloadBytes = 4096;
 
@@ -133,6 +139,10 @@ type Session = {
     inFlight: number;
     /** Whether it ever connected; until then no request has left. */
     connected: boolean;
+    /** When a request last started or ended on it (ms). */
+    usedAt: number;
+    /** Takes no new requests, and is destroyed once its last one ends. */
+    retired: boolean;
 };
 
 function base64url(value: string): string {
@@ -313,10 +323,27 @@ export class ApnsClient {
         }
     }
 
+    /** Stops using a session that may be dead; requests on it may still end. */
+    #retire(environment: ApnsEnvironment, entry: Session): void {
+        const retiring = entry;
+        retiring.retired = true;
+        if (this.#sessions.get(environment) === retiring) {
+            this.#sessions.delete(environment);
+        }
+        if (retiring.inFlight === 0) {
+            retiring.session.destroy();
+        }
+    }
+
     /** The open session of `environment`, or a new one. */
     #session(environment: ApnsEnvironment): Session {
         const existing = this.#sessions.get(environment);
         if (
+            existing?.inFlight === 0 &&
+            this.#now() - existing.usedAt > sessionIdleMs
+        ) {
+            this.#retire(environment, existing);
+        } else if (
             existing != null &&
             !existing.session.closed &&
             !existing.session.destroyed
@@ -324,7 +351,13 @@ export class ApnsClient {
             return existing;
         }
         const session = connect(this.#origins[environment]);
-        const entry: Session = { session, inFlight: 0, connected: false };
+        const entry: Session = {
+            session,
+            inFlight: 0,
+            connected: false,
+            usedAt: this.#now(),
+            retired: false,
+        };
         session.once("connect", () => {
             entry.connected = true;
         });
@@ -360,19 +393,25 @@ export class ApnsClient {
             }
             entry.inFlight += 1;
             entry.session.ref();
+            entry.usedAt = this.#now();
             let settled = false;
             const inFlight = entry;
-            function finish(response: ApnsResponse): void {
+            const finish = (response: ApnsResponse): void => {
                 if (settled) {
                     return;
                 }
                 settled = true;
                 inFlight.inFlight -= 1;
+                inFlight.usedAt = this.#now();
                 if (inFlight.inFlight === 0 && !inFlight.session.destroyed) {
-                    inFlight.session.unref();
+                    if (inFlight.retired) {
+                        inFlight.session.destroy();
+                    } else {
+                        inFlight.session.unref();
+                    }
                 }
                 resolve(response);
-            }
+            };
             try {
                 this.#request(
                     entry,
@@ -432,7 +471,18 @@ export class ApnsClient {
         stream.on("data", (chunk: string) => {
             text += chunk;
         });
+        // A stream APNs refused, such as one past its GOAWAY, was not processed.
+        function reached(): boolean {
+            return (
+                entry.connected &&
+                stream.rstCode !== constants.NGHTTP2_REFUSED_STREAM
+            );
+        }
         stream.on("end", () => {
+            if (status == null) {
+                // Ended without an answer: `close` says why.
+                return;
+            }
             const parsed = parseErrorBody(text);
             finish({
                 status,
@@ -443,14 +493,16 @@ export class ApnsClient {
             });
         });
         stream.on("error", () => {
-            finish(failedResponse("ConnectionFailed", entry.connected));
+            finish(failedResponse("ConnectionFailed", reached()));
         });
         // After `end` when answered; alone when the session went away.
         stream.on("close", () => {
-            finish(failedResponse("ConnectionFailed", entry.connected));
+            finish(failedResponse("ConnectionFailed", reached()));
         });
         stream.setTimeout(this.#timeoutMs, () => {
             stream.close(constants.NGHTTP2_CANCEL);
+            // The connection may be dead: the next send opens a new one.
+            this.#retire(notification.environment, entry);
             finish(failedResponse("Timeout", entry.connected));
         });
         stream.end(body);
