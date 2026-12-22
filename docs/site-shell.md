@@ -2,7 +2,7 @@
 
 The parts every page shares: the skip link, the header and the footer, the cookie consent banner, and the not-found and error pages. `RootDocument` (`src/components/layout/root-document.tsx`), the root route's `shellComponent` in `src/routes/__root.tsx`, renders them around each page, the not-found and error pages included. The page itself sits in `<div id="content">` between the header and the footer. The root loader reads consent for the server-rendered banner or status. Pages are private and uncacheable ([analytics.md](analytics.md)).
 
-The design draws the shell on the Trackdown design canvas's Web · Playing board (header and footer with the legend) and Web · Privacy policy board (footer with the tagline). The header, the footer and every page's `main` share one column, `shellContainer` (`src/components/layout/shell-container.ts`): 1080px at most, centred, 24px on each side.
+The header, the footer and every page's `main` share one column, `shellContainer` (`src/components/layout/shell-container.ts`): 1080px at most, centred, 24px on each side.
 
 ## Skip link
 
@@ -14,7 +14,7 @@ Every focusable element shows the site-wide `:focus-visible` outline from `src/s
 
 ## Header
 
-`SiteHeader` (`src/components/layout/site-header.tsx`), in the order of the keyboard:
+`SiteHeader` (`src/components/layout/site-header.tsx`) lies on the [hero ground](design-system.md#the-hero-ground) across the whole width, so it runs on into [the hero](#the-hero) below it. In the order of the keyboard:
 
 - **The logo**, linking to the current network's game (a router `<Link to="/$network">`, so it points at `/nl`, or `/en/nl` on an English page; the network from `useCurrentNetwork`, [network-picker.md](network-picker.md#keeping-the-choice)): the line mark (`LogoMark`, `src/components/layout/logo-mark.tsx`, the Brand board's SVG drawn in the theme's tokens, so it follows dark mode) and the wordmark in Barlow Condensed 800. Its name starts with the visible "Trackdown" and says where it goes (`header.home`).
 - **The network pill** (`NetworkPicker`): an ink-bordered pill with the network's code chip, its name and a chevron, the button that opens the network picker ([network-picker.md](network-picker.md#the-picker)). Screen readers hear "Nederland. Kies een netwerk": the name it shows first ([accessibility.md](accessibility.md#names-that-match-what-is-shown)).
@@ -26,6 +26,12 @@ Every focusable element shows the site-wide `:focus-visible` outline from `src/s
 Both halves of the header wrap. At phone width the language switch drops below the links, and below about 405px the network pill drops below the logo, so nothing scrolls sideways down to 320px. The logo and the pill sit 16px apart on a phone and 24px from `sm`, so the common 412px phone keeps them on one row whether Barlow or its fallback is drawn ([accessibility.md](accessibility.md#fonts)). Every control is at least 44px high.
 
 `src/components/layout/site-header.test.tsx` checks the links in both languages, `aria-current`, the pill's name in both languages, that the statistics button is an enabled dialog trigger and the language switch.
+
+## The hero
+
+Every page opens with its title on the hero ground, straight below the header. `PageHero` (`src/components/layout/page-hero.tsx`) is the plain one: an optional line above the title (a date, an error's status), the `h1`, an optional lead, and whatever follows it. The archive, About, Privacy, Terms, the admin area and the error pages use it. The game and How to play have the model railway in theirs, laid out by `src/components/game/hero-layout.ts` ([game.md](game.md#the-hero)).
+
+A page renders its hero as the first thing in `main`, at full width, and puts the rest in `shellContainer` below it. On the game and How to play `RailwayStage` does both ([railway.md](railway.md#the-stage)).
 
 ## Footer
 
@@ -58,7 +64,7 @@ Every one of these pages has a route, and the header and footer link to it with 
 - `NotFoundPage` (`src/components/errors/not-found-page.tsx`) for a URL no route matches and for a `notFound()` a route throws. The server answers it with HTTP 404. It links to today's puzzle.
 - `ErrorPage` (`src/components/errors/error-page.tsx`) for an error a route's `beforeLoad` or loader throws. The server answers it with HTTP 500. The page shows a generic message, a button that loads the page again (`router.invalidate()`) and a link to today's puzzle; never the error itself. During the server render it logs the error to the server's console (`logRouteError`, `src/lib/log-route-error.ts`); in the browser that function does nothing.
 
-The design draws neither page, so both use `ErrorLayout` (`src/components/errors/error-layout.tsx`), the playing board's title block: the status ("Fout 404", "Fout 500") where the board has the date, the condensed title and the lead, then the actions as 52px buttons. Their strings live under `notFound` and `error` in the message files.
+Both use `ErrorLayout` (`src/components/errors/error-layout.tsx`): a [hero](#the-hero) with the status ("Fout 404", "Fout 500") above the title and the lead, then the actions as 52px buttons. The hero ground runs on to the footer. Their strings live under `notFound` and `error` in the message files.
 
 The router still sends the error's message to the browser in its hydration data (a script after the page), for the error page it hydrates; the visible page never shows it. A route should not throw errors whose message is a secret.
 

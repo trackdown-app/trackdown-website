@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { PageHero } from "@/components/layout/page-hero";
 import { shellContainer } from "@/components/layout/shell-container";
 import { textLink } from "@/components/legal/text-link";
 import type { AdminStatus, SignInErrorCode } from "@/lib/admin/admin-status-schema";
@@ -35,11 +36,14 @@ function showError(error: SignInErrorCode, status: AdminStatus): boolean {
  */
 export function AdminPage({ status, error }: AdminPageProps) {
     return (
-        <main lang="en" className={cn(shellContainer, "pt-10 pb-16")}>
-            <div className="flex max-w-[720px] flex-col gap-6 text-lg leading-[1.6]">
-                <h1 className="font-condensed text-[clamp(44px,7vw,72px)] leading-[0.95] font-extrabold tracking-[-0.01em]">
-                    Admin
-                </h1>
+        <main lang="en">
+            <PageHero title="Admin" />
+            <div
+                className={cn(
+                    shellContainer,
+                    "flex flex-col gap-6 py-12 text-lg leading-[1.6]",
+                )}
+            >
                 {error != null && showError(error, status) && (
                     <p role="alert" className="text-destructive">
                         {errorText[error]}

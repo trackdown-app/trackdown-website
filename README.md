@@ -43,6 +43,7 @@ The site runs on http://localhost:3000.
 - [Station search](docs/station-search.md)
 - [Guess list](docs/guess-list.md)
 - [Game page](docs/game.md)
+- [Model railway](docs/railway.md)
 - [Sharing a result](docs/share.md)
 - [Statistics](docs/statistics.md)
 - [How to play](docs/how-to-play.md)

@@ -35,10 +35,11 @@
   - `docs/push.md`: push notifications: registering an iOS device, the Redis keys of the device store, dropping stale tokens, the APNs client in `src/lib/push/apns.ts`, campaigns (slots, QStash, the daily cron, the payload the app gets, never sending twice), their variables.
   - `docs/design-system.md`: the design's colour tokens in light and dark, the Barlow fonts, shape, the contrast test, defaults for what the design does not draw.
   - `docs/i18n.md`: Paraglide, locale routing (`/` Dutch, `/en` English, `/de` German, `/fr` French), the language switch, messages and their compile step.
-  - `docs/site-shell.md`: the skip link, focus ring, header, footer and its legend slot, the shell's page paths, the not-found and error pages.
+  - `docs/site-shell.md`: the skip link, focus ring, header, the hero of every page, footer and its legend slot, the shell's page paths, the not-found and error pages.
   - `docs/station-search.md`: the station search combobox, its matching, keyboard and screen reader behaviour, the combobox parts in `src/components/ui/`.
   - `docs/guess-list.md`: the guess list, its rows and summaries, the trip line's width, segments, change rings and labels, the time grid, the game legend, the screen reader text.
   - `docs/game.md`: the game page at `/`, its route and loader, the progress dots, the game state and the guess mutation, how a game is kept in `localStorage`.
+  - `docs/railway.md`: the 3D model railway in the hero: what it may show, how trips lie on the tracks, its movement, the three.js worker, its colours by day and night, the still picture for browsers that cannot draw it.
   - `docs/statistics.md`: the player's record (played, won, streaks, guesses needed), how it is worked out from kept games, the streak rules, the record on the solved screen, the statistics dialog and its dialog parts in `src/components/ui/`.
   - `docs/share.md`: the share text and its grid, the Share result button and its clipboard copy, the "What you'll share" preview.
   - `docs/how-to-play.md`: the How to play page at `/hoe-te-spelen`, its rules, example trip and legend.

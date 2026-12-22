@@ -37,7 +37,7 @@ The dialog is shadcn/ui's (base-vega, on Base UI), split one part per file: `Dia
 
 ## Solved and missed
 
-`GameOver` sets the record in a section named by its `h2`, beside "What you'll share" in a row that wraps: the record takes 420px or more, the share preview 340px or more, 48px apart ([game.md](game.md#solved-and-missed)).
+`GameOverDetails` sets the record in a section named by its `h2`, beside "What you'll share" in a row that wraps: the record takes 420px or more, the share preview 340px or more, 48px apart ([game.md](game.md#solved-and-missed)).
 
 ## Tests
 

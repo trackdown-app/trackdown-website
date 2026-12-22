@@ -1,6 +1,6 @@
 # The game page
 
-A network's game, `/{network}` (`/en/{network}`, `/de/{network}`, `/fr/{network}` in English, German, French; `/nl` for the Dutch network), is today's puzzle on that network, after the design's Web · Playing board. `/` sends a visitor to the game of the network they chose ([network-picker.md](network-picker.md)). `src/routes/$network/index.tsx` loads it; `GamePage` (`src/components/game/game-page.tsx`) draws it. The archive plays an earlier puzzle with the same `GamePage`, given `archive` ([archive.md](archive.md#playing-an-earlier-puzzle)).
+A network's game, `/{network}` (`/en/{network}`, `/de/{network}`, `/fr/{network}` in English, German, French; `/nl` for the Dutch network), is today's puzzle on that network. `/` sends a visitor to the game of the network they chose ([network-picker.md](network-picker.md)). `src/routes/$network/index.tsx` loads it; `GamePage` (`src/components/game/game-page.tsx`) draws it. The archive plays an earlier puzzle with the same `GamePage`, given `archive` ([archive.md](archive.md#playing-an-earlier-puzzle)).
 
 ## The route
 
@@ -8,31 +8,48 @@ The loader fills two queries ([data-loading.md](data-loading.md)): `todayPuzzleQ
 
 The loader returns today's puzzle number, which the route's `head()` puts in the title and link preview, "Trackdown NL · Puzzel 142", never the station ([seo.md](seo.md#a-pages-tags)).
 
-## The page
+## The hero
 
-Top to bottom, in the shell's 1080px column:
+The top of the page, on the hero ground ([design-system.md](design-system.md#the-hero-ground)), holds the day, the question, the search and the model railway that plays the guesses out ([railway.md](railway.md)). `src/components/game/hero-layout.ts` lays it out:
+
+- **On a phone** they stand below each other: the question, the railway across the whole width, the search.
+- **From 1024px** the railway fills the whole hero, up behind the header, and the text lies at the left in the shell's column. The railway fades out behind the header, so the crate never covers its links.
+
+The railway stays in place while the page scrolls, and what is below it slides over it on frosted glass ([railway.md](railway.md#the-stage)).
+
+`RailwayView` stays mounted when the game ends, so the crate can lift over the answer.
 
 - **The day.** "Friday 6 November, puzzle 142" / "Vrijdag 6 november, puzzel 142", in muted 16px. `puzzleDateLabel` (`src/lib/game/puzzle-date-label.ts`) names the puzzle's `date` in the page's locale, read in UTC, so it never shifts with the reader's time zone.
-- **The question.** The `h1`, "Which station is today's mystery?", and the intro below it.
-- **The search.** `StationSearch` ([station-search.md](station-search.md)), told which guess this is and which stations were guessed. When a guess does not go through (a network error, the rate limit), an alert under it says so; nothing is kept and the player can guess again.
+- **The question.** The `h1`, "Which station is today's mystery?".
+- **The search.** `StationSearch` ([station-search.md](station-search.md)), told which guess this is and which stations were guessed. When a guess does not go through (a network error, the rate limit), an alert under it says so; nothing is kept and the player can guess again. The intro stands below it.
+
+## The page
+
+Below the hero, in the shell's 1080px column:
+
 - **The guesses.** `GuessList` ([guess-list.md](guess-list.md)), newest first, with the progress dots in its header row opposite "Mystery station". Before the first guess the list, and so the progress, is not shown.
 
 Once the game is over the question, the search and the progress give way to the solved or missed screen, below the day.
 
 ## Solved and missed
 
-`GameOver` (`src/components/game/game-over.tsx`) is the finished game, after the design's Web · Solved board, in the same column:
+The finished game is in two parts: `GameOverHero` (`src/components/game/game-over-hero.tsx`) in the hero, and `GameOverDetails` (`src/components/game/game-over-details.tsx`) below it. Both read `useFinishedGame` (`src/lib/game/use-finished-game.ts`), which asks for the answer once. On the railway beside them the crate lifts off the station.
 
-- **The answer plate.** `AnswerPlate` (`src/components/game/answer-plate.tsx`): a 16px-cornered plate in `plate`, the theme turned over ([design-system.md](design-system.md#colour)). The logo mark in its plate colours, its bar filled, beside how it went in `plate-muted` 18px: "You tracked it down in 5 of 6 guesses" / "Je hebt hem gevonden in 5 van 6 gokken", or when missed "No guesses left. The mystery station was" / "Geen gokken meer. Het mysteriestation was". Below it the mystery station as the page's `h1`, Barlow Condensed 800, 52px to 112px with the width. The plate is a section named "Today's answer" / "Het antwoord van vandaag".
+In the hero, below the day:
+
+- **The answer.** `AnswerTitle` (`src/components/game/answer-title.tsx`): how it went in semibold 20px, "You tracked it down in 5 of 6 guesses" / "Je hebt hem gevonden in 5 van 6 gokken", or when missed "No guesses left. The mystery station was" / "Geen gokken meer. Het mysteriestation was". Below it the mystery station as the page's `h1`, Barlow Condensed 800, 56px to 112px with the width. They are a section named "Today's answer" / "Het antwoord van vandaag".
 - **The buttons.** "Share result" / "Deel je resultaat", the ink main button with a share icon, and "Play an older puzzle" / "Speel een eerdere puzzel", an outlined link to the network's archive (`/{network}/archief`, `networkArchivePath`, [archive.md](archive.md)). Both 52px, 12px corners. The share button copies the result to the clipboard ([share.md](share.md#sharing)), and a status line under the buttons says so.
+
+Below the hero:
+
 - **How you got there.** `GuessList` in its revealed form ([guess-list.md](guess-list.md#revealed)): every guess, newest first, every change named.
 - **Your record and what you'll share.** Side by side in a row that wraps: the player's record at the network ([statistics.md](statistics.md)), and `SharePreview` ([share.md](share.md#the-preview)), the exact text the share button copies, without station names.
 
 ### The answer comes from the reveal
 
-The page never knows the mystery station while the game is on. Once it is over, `GameOver` asks the `reveal` operation for the kept guesses (`revealQueryOptions`, [data-loading.md](data-loading.md#a-read-sent-as-a-post)), and the plate and the list come from its answer. Until it answers, a bar holds the station's place in the plate (read out as "Loading the answer") and the list is not shown. When it fails (a network error, the rate limit), the plate says "The answer didn't load." as an alert with a "Try again" button that asks again. A kept game shown again after a reload asks once more; the answer is cached for the page's life.
+The page never knows the mystery station while the game is on. Once it is over, `useFinishedGame` asks the `reveal` operation for the kept guesses (`revealQueryOptions`, [data-loading.md](data-loading.md#a-read-sent-as-a-post)), and the title and the list come from its answer. Until it answers, a bar holds the station's place in the title (read out as "Loading the answer") and the list is not shown. When it fails (a network error, the rate limit), the hero says "The answer didn't load." as an alert with a "Try again" button that asks again. A kept game shown again after a reload asks once more; the answer is cached for the page's life.
 
-**Focus.** When the guess that ends the game is made on the page, the search it came from is gone, so focus moves to the plate's heading once the reveal has answered (or failed). A finished game shown again after a reload leaves focus alone.
+**Focus.** When the guess that ends the game is made on the page, the search it came from is gone, so focus moves to the answer's heading once the reveal has answered (or failed). A finished game shown again after a reload leaves focus alone.
 
 ## Progress
 
