@@ -11,7 +11,7 @@ describe("PrivacyPage", () => {
 
         expect(html).toContain("<h1");
         expect(html).toContain("Privacybeleid");
-        expect(html).toContain("Laatst bijgewerkt op 20 december 2026");
+        expect(html).toContain("Laatst bijgewerkt op 22 december 2026");
         expect(html).toContain("Bram Gussekloo");
         expect(html).toContain('href="mailto:info@trackdown.nl"');
     });

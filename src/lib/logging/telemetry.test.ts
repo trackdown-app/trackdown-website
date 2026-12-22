@@ -426,6 +426,16 @@ describe("privacy boundaries", () => {
         expect(
             requestAttributes(
                 new Request(
+                    "https://trackdown.test/api/internal/notifications/secret/send?slot=1",
+                ),
+            ),
+        ).toMatchObject({
+            "http.route": "/api/internal/notifications/{id}/send",
+            "request.kind": "api",
+        });
+        expect(
+            requestAttributes(
+                new Request(
                     "https://trackdown.test/api/v1/secret/puzzles/3/guesses",
                 ),
             ),

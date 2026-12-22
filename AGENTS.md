@@ -32,7 +32,7 @@
   - `docs/data-loading.md`: server functions and TanStack Query, the query client in `src/router.tsx`, the `*.queries.ts` factories, how a route loads and reads them.
   - `docs/data.md`: the game data's files and zod schemas, the network registry, the server-only loader and its cache, the fixture, `data:check`.
   - `docs/api.md`: the services in `src/lib/game/`, their server functions and REST routes under `/api/v1`, the shared schemas, the error format, versioning, the table of operations.
-  - `docs/push.md`: push notifications: registering an iOS device, the Redis keys of the device store, dropping stale tokens, the APNs client in `src/lib/push/apns.ts`, its variables.
+  - `docs/push.md`: push notifications: registering an iOS device, the Redis keys of the device store, dropping stale tokens, the APNs client in `src/lib/push/apns.ts`, campaigns (slots, QStash, the daily cron, the payload the app gets, never sending twice), their variables.
   - `docs/design-system.md`: the design's colour tokens in light and dark, the Barlow fonts, shape, the contrast test, defaults for what the design does not draw.
   - `docs/i18n.md`: Paraglide, locale routing (`/` Dutch, `/en` English, `/de` German, `/fr` French), the language switch, messages and their compile step.
   - `docs/site-shell.md`: the skip link, focus ring, header, the hero of every page, footer and its legend slot, the shell's page paths, the not-found and error pages.

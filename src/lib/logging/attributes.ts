@@ -34,6 +34,8 @@ export const routeSchema = z.enum([
     "/admin/logout",
     "/api/admin/session",
     "/api/admin/{operation}",
+    "/api/internal/notifications/arm",
+    "/api/internal/notifications/{id}/send",
     "/api/v1/attest",
     "/api/v1/attest/challenge",
     "/api/v1/devices/{deviceToken}",
@@ -60,6 +62,8 @@ export const refusalReasonSchema = z.enum([
     "admin_unauthenticated",
     "admin_not_allowed",
     "admin_oauth_failed",
+    "qstash_signature",
+    "cron_secret",
 ]);
 
 // Values as well as keys are constrained: an attacker cannot put a station
