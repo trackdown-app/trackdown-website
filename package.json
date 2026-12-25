@@ -45,7 +45,7 @@
     "@tanstack/router-plugin": "^1.170.1",
     "@upstash/qstash": "^2.13.0",
     "@upstash/redis": "^1.41.1",
-    "@vercel/functions": "^4.0.5",
+    "@vercel/functions": "^4.0.7",
     "arctic": "^3.7.0",
     "cbor": "^11.0.1",
     "class-variance-authority": "^0.7.1",
